@@ -1996,6 +1996,19 @@ export function MultiSend({ t, wallet, prices, balances, onClose }: { t: Dict; w
 
 /** Prices below a dollar need more digits than cents to mean anything. */
 const priceText = (value: number) => (value < 1 ? `$${value.toFixed(4)}` : usdFormat.format(value));
+/** How many operations the list shows at first, and how many more each press opens. */
+const OPS_FIRST = 5;
+const OPS_STEP = 15;
+const YEAR = PERIODS[PERIODS.length - 1] as Period;
+/** The day an operation fell on, as the user's own clock has it, and how that day is named over the rows under it. */
+const dayOf = (time: number) => new Date(time * 1000).toDateString();
+const dayText = (time: number, t: Dict) => {
+  const now = Date.now();
+  if (dayOf(time) === dayOf(now / 1000)) return t.opsToday;
+  if (dayOf(time) === dayOf(now / 1000 - 86400)) return t.opsYesterday;
+  const date = new Date(time * 1000);
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+};
 const dateText = (time: number, period?: Period) =>
   period?.id === 'year'
     ? new Date(time * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -2445,6 +2458,28 @@ function Pocket({
   });
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
+  // The list of operations shows five; "show more" opens the rest of the period, and then the whole year.
+  const [opsShown, setOpsShown] = useState(OPS_FIRST);
+  const [opsYear, setOpsYear] = useState(false);
+  const [yearHistory, setYearHistory] = useState<History | null>(null);
+  const [yearDown, setYearDown] = useState(false);
+  useEffect(() => {
+    setOpsShown(OPS_FIRST);
+    setOpsYear(false);
+    setYearHistory(null);
+    setYearDown(false);
+  }, [period, wallet]);
+  // The year is read only when it is asked for. Base and Tron are kept for a year anyway; Ethereum and Bitcoin are read on.
+  useEffect(() => {
+    if (!opsYear || period.id === 'year') return;
+    let stale = false;
+    setYearDown(false);
+    loadHistory(wallet, YEAR, Math.floor(Date.now() / 1000)).then(
+      (h) => !stale && setYearHistory(h),
+      () => !stale && setYearDown(true),
+    );
+    return () => void (stale = true);
+  }, [opsYear, period, wallet]);
 
   // The past is fetched once per period; the curve is then redrawn from it whenever balances refresh.
   useEffect(() => {
@@ -2633,17 +2668,24 @@ function Pocket({
   const folded = ordered.length - visible.length;
 
   // Latest movements across every coin, without the dust (network fees worth under a cent).
-  const sinceTime = Math.floor(Date.now() / 1000) - period.seconds;
+  // Asked for the year, the list is drawn from the year's history once it is read; until then from the period's.
+  const feedYear = opsYear && (period.id === 'year' ? history : yearHistory);
+  const feedFrom = feedYear || history;
+  const feedPeriod = feedYear ? YEAR : period;
+  const sinceTime = Math.floor(Date.now() / 1000) - feedPeriod.seconds;
   const feedKnown = knownAddresses(wallet);
-  const feed =
-    history && prices
-      ? ASSETS.flatMap((a) => (history.changes[a.id] ?? []).map((c) => ({ a, time: c.time, delta: c.delta, change: c })))
+  const feedAll =
+    feedFrom && prices
+      ? ASSETS.flatMap((a) => (feedFrom.changes[a.id] ?? []).map((c) => ({ a, time: c.time, delta: c.delta, change: c })))
           .filter((o) => o.time >= sinceTime && usdValue(o.a, o.delta < 0n ? -o.delta : o.delta, prices) >= 0.01)
           // A transfer planted from a look-alike address is not news; it is found, marked, on the coin's own page.
           .filter((o) => !(o.delta > 0n && o.change.peer && twinOf(o.change.peer, feedKnown) !== null))
           .sort((x, y) => y.time - x.time)
-          .slice(0, 5)
       : null;
+  const feed = feedAll ? feedAll.slice(0, opsShown) : null;
+  const feedLong = opsShown > OPS_FIRST || opsYear;
+  const feedLeft = feedAll ? feedAll.length - (feed?.length ?? 0) : 0;
+  const yearLoading = opsYear && period.id !== 'year' && !yearHistory && !yearDown;
 
   return (
     <>
@@ -2860,7 +2902,7 @@ function Pocket({
 
       <section class="panel">
         <h2 class="label">
-          {t.recentOps} <span class="dim">{t.periodNames[periodIndex]}</span>
+          {t.recentOps} <span class="dim">{t.periodNames[feedYear ? PERIODS.length - 1 : periodIndex]}</span>
         </h2>
         {feed === null ? (
           <p class="dim">{historyDown ? t.historyDown : <><Spinner /> {t.historyLoading}</>}</p>
@@ -2868,14 +2910,16 @@ function Pocket({
           <p class="dim">{t.noOperations}</p>
         ) : (
           <ul class="rows">
-            {feed.map((o) => (
+            {feed.map((o, i) => (
               <li key={`${o.a.id}:${o.time}:${o.delta}`} class="asset-li">
+                {/* A long list is cut into days; each row then says only its hour. */}
+                {feedLong && (i === 0 || dayOf(o.time) !== dayOf((feed[i - 1] as { time: number }).time)) && <p class="ops-day">{dayText(o.time, t)}</p>}
                 <button class="asset-row" onClick={() => setOp({ a: o.a, change: o.change })}>
                   <span class="asset-name">
                     <CoinIcon ticker={o.a.ticker} />
                     <span>
                       {o.delta > 0n ? t.opIn : t.opOut} <span class="dim">{o.a.net}</span>
-                      <span class="dim asset-usd">{dateText(o.time, period)}</span>
+                      <span class="dim asset-usd">{feedLong ? new Date(o.time * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : dateText(o.time, period)}</span>
                     </span>
                   </span>
                   <span class={cls('num', o.delta > 0n && 'up')}>
@@ -2888,6 +2932,30 @@ function Pocket({
               </li>
             ))}
           </ul>
+        )}
+        {feed !== null && (
+          <div class="ops-more">
+            {yearLoading ? (
+              <span class="dim">
+                <Spinner /> {t.historyLoading}
+              </span>
+            ) : feedLeft > 0 ? (
+              <button type="button" class="linklike" onClick={() => setOpsShown((n) => n + OPS_STEP)}>
+                {t.opsMore} <span class="dim">· {feedLeft}</span>
+              </button>
+            ) : !opsYear && period.id !== 'year' ? (
+              <button type="button" class="linklike" onClick={() => (setOpsYear(true), setOpsShown((n) => Math.max(n, OPS_FIRST + OPS_STEP)))}>
+                {t.opsYear}
+              </button>
+            ) : (
+              feedLong && <span class="dim">{yearDown ? t.historyDown : feedFrom?.partial ? t.opsPartial : t.opsEnd}</span>
+            )}
+            {feedLong && !yearLoading && (
+              <button type="button" class="linklike" onClick={() => (setOpsShown(OPS_FIRST), setOpsYear(false))}>
+                {t.opsLess}
+              </button>
+            )}
+          </div>
         )}
       </section>
 

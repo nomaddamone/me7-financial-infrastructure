@@ -863,3 +863,21 @@
 .ask-life .seg-item {
   padding: 10px 2px;
 }
+
+/* The list of operations when it is opened past the first few: the day over its rows, and what opens more under the list. */
+.ops-day {
+  margin: 0;
+  padding: 10px 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.ops-more {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-top: 4px;
+  font-size: 12px;
+}
