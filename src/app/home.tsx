@@ -69,7 +69,7 @@ import { HeldNote } from './held.tsx';
 import { markTold, quarantined, quarantineOf, syncQuarantine, type Quarantined } from './quarantine.ts';
 import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
-import { AssetPicker, ContactList, ContactRows } from './picker.tsx';
+import { addressEnds, AssetPicker, ContactChecks, ContactList, ContactPic, ContactRows } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
 import { Hearer, heardNote, Whisper } from './whisper.tsx';
 import { addressCode } from '../core/payqr.ts';
@@ -1669,7 +1669,7 @@ export function Contacts({ t, wallet, onClose, onMulti }: { t: Dict; wallet: Wal
         <button class="btn" onClick={onClose}>
           {t.back}
         </button>
-        <button class="btn btn--accent" disabled={contacts.every((c) => ASSETS.find((a) => a.id === c.asset)?.kind === 'btc')} onClick={onMulti}>
+        <button class="btn btn--accent" disabled={!contacts.some((c) => c.asset === ASSETS.find(isRotated)?.id)} onClick={onMulti}>
           {b.multi}
         </button>
       </div>
@@ -1677,28 +1677,36 @@ export function Contacts({ t, wallet, onClose, onMulti }: { t: Dict; wallet: Wal
   );
 }
 
-type Batch = { asset: AssetDef; rows: { contact: Contact; value: bigint }[]; fee: bigint } & ({ kind: 'relay'; plan: PaymentPlan; notes: StealthNote[]; from: PocketedPlan['from']; joined: number } | { kind: 'each'; prepared: Exclude<Prepared, { kind: 'gasless' }>[] });
+type Batch = { asset: AssetDef; rows: { contact: Contact; value: bigint }[]; fee: bigint; plan: PaymentPlan; notes: StealthNote[]; from: PocketedPlan['from']; joined: number };
 
 /**
- * Paying several contacts at once. USDC on Base goes to all of them in one
- * operation through the relay; any other coin goes as one transfer after
- * another, each with its own network fee, behind a single password.
+ * Paying several contacts at once, in USDC on Base: all of them in one operation through the relay, to all or to
+ * none, with no ETH. Other coins are not paid this way: there each transfer would be a transaction of its own, with
+ * its own fee in the network's coin, and some could go out while others failed.
  */
-function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; prices: UsdPrices | null; onClose: (sent: boolean) => void }) {
+export function MultiSend({ t, wallet, prices, balances, onClose }: { t: Dict; wallet: Wallet; prices: UsdPrices | null; balances: Readonly<Record<string, bigint | null>>; onClose: (sent: boolean) => void }) {
   const b = t.book;
   const contacts = useMemo(() => loadContacts(wallet.evm), [wallet]);
-  // Bitcoin is left out: its transfers spend each other's change and cannot be queued this way.
-  const assets = ASSETS.filter((a) => a.kind !== 'btc' && contacts.some((c) => c.asset === a.id));
-  const [assetId, setAssetId] = useState(assets[0]?.id ?? '');
+  const asset = ASSETS.find(isRotated);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
-  const [step, setStep] = useState<'form' | 'preparing' | 'review' | 'holding' | 'sending' | 'done'>('form');
+  // First those to pay are picked ('pick'), then a sum is entered for each of them ('form').
+  const [picked, setPicked] = useState<string[]>([]);
+  const [step, setStep] = useState<'pick' | 'form' | 'preparing' | 'review' | 'holding' | 'sending' | 'done'>('pick');
   const [batch, setBatch] = useState<Batch | null>(null);
-  const [sent, setSent] = useState<string[]>([]);
+  const [sent, setSent] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [mixOk, setMixOk] = useState('');
-  const asset = assets.find((a) => a.id === assetId) ?? assets[0];
-  if (!asset) {
+  // The money is in two pockets, the ordinary one and the one for stealth money: what each holds, and which pays.
+  const [pocket, setPocket] = useState<'auto' | Pocket>('auto');
+  const [totals, setTotals] = useState<Record<Pocket, bigint> | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadRotation(wallet).then((r) => live && setTotals(pocketTotals(r.spendable)), () => undefined);
+    return () => void (live = false);
+  }, [wallet]);
+  const mine = asset ? contacts.filter((c) => c.asset === asset.id).reverse() : [];
+  if (!asset || mine.length === 0) {
     return (
       <section class="panel">
         <h2 class="title">{b.multiTitle}</h2>
@@ -1709,69 +1717,62 @@ function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; pr
       </section>
     );
   }
-  const mine = contacts.filter((c) => c.asset === asset.id);
+  const chosen = mine.filter((c) => picked.includes(c.id));
   const usd = (a: AssetDef, units: bigint) => (prices ? ` ≈ ${usdFormat.format(usdValue(a, units, prices))}` : '');
 
   const prepare = async (e: Event) => {
     e.preventDefault();
     setError('');
     const rows: { contact: Contact; value: bigint }[] = [];
-    for (const contact of mine) {
+    for (const contact of chosen) {
       const typed = (amounts[contact.id] ?? '').trim();
-      if (!typed) continue;
       const value = parseUnits(typed, asset.decimals);
       if (value === null || value <= 0n) return setError(`${t.badAmount} (${contact.name})`);
       rows.push({ contact, value });
     }
-    if (rows.length === 0) return setError(b.noRows);
+    if (rows.length === 0) return setError(b.multiPick);
     const mixKey = rows.map((r) => `${r.contact.id}:${r.value}`).join('|');
     setStep('preparing');
     try {
-      if (isRotated(asset)) {
-        const [rotation, pricing] = await Promise.all([loadRotation(wallet, true), fetchRelayPricing()]);
-        if (!pricing) throw new Problem('noRelay');
-        // A contact kept as a stealth code is paid on an address made here and now, with a note for its owner in the same operation.
-        const notes: StealthNote[] = [];
-        const payouts = rows.map((r) => {
-          const target = parseStealthCode(r.contact.address);
-          if (!target) return { to: r.contact.address, value: r.value };
-          if (!NET.base) throw new Problem('noRelay');
-          const paid = stealthAddressFor(target, crypto.getRandomValues(new Uint8Array(32)));
-          notes.push({ stealthAddress: paid.address, ephemeralPubKey: hexOf(paid.ephemeralPubKey), metadata: hexOf(tokenMetadata(paid.viewTag, NET.base.usdc, r.value)) });
-          return { to: paid.address, value: r.value };
-        });
-        if (notes.length > GASLESS_MAX_NOTES) throw new Problem('tooMany');
-        // A run made only of stealth codes is paid with stealth money first; any other with the rest. The pockets are joined only on a second press.
-        const planned = planFromPockets(rotation.spendable, payouts, pricing, rotation.fresh, { prefer: notes.length === rows.length ? 'stealth' : 'plain', choice: 'auto', mix: mixOk === mixKey });
-        if (planned === 'no-funds') throw new Problem('noFunds');
-        if (planned === 'too-many') throw new Problem('tooMany');
-        if (planned === 'needs-mix') throw new Problem('needsMix');
-        if (planned === 'pocket-short') throw new Problem('noFunds');
-        announcePlan(planned.plan);
-        setBatch({ kind: 'relay', asset, rows, fee: planned.plan.fee, plan: planned.plan, notes, from: planned.from, joined: planned.joined });
-      } else {
-        const evm = networkOf(asset) === 'evm';
-        const first = evm ? await fetchEvmNonce(evmOf(asset).rpc, wallet.evm) : 0n;
-        const prepared: Exclude<Prepared, { kind: 'gasless' }>[] = [];
-        for (const [i, row] of rows.entries()) {
-          const one = evm ? await prepareEvm(wallet, asset, row.contact.address, row.value, first + BigInt(i)) : await prepareTron(wallet, asset, row.contact.address, row.value);
-          if (one.kind === 'gasless') throw new Error('unexpected');
-          prepared.push(one);
-        }
-        // Each transfer was checked on its own; together they must fit as well.
-        const fee = prepared.reduce((sum, p) => sum + p.fee, 0n);
-        const paid = rows.reduce((sum, r) => sum + r.value, 0n);
-        const feeAsset = feeAssetOf(asset);
-        const [held, coin] = await Promise.all([loadBalance(asset, wallet), loadBalance(feeAsset, wallet)]);
-        if (feeAsset.id === asset.id ? paid + fee > held.units : paid > held.units) throw new Problem('noFunds');
-        if (feeAsset.id !== asset.id && fee > coin.units) throw new Problem('noGas');
-        setBatch({ kind: 'each', asset, rows, fee, prepared });
-      }
+      const [rotation, pricing] = await Promise.all([loadRotation(wallet, true), fetchRelayPricing()]);
+      if (!pricing) throw new Problem('noRelay');
+      setTotals(pocketTotals(rotation.spendable));
+      // A contact kept as a stealth code is paid on an address made here and now, with a note for its owner in the same operation.
+      const notes: StealthNote[] = [];
+      const payouts = rows.map((r) => {
+        const target = parseStealthCode(r.contact.address);
+        if (!target) return { to: r.contact.address, value: r.value };
+        if (!NET.base) throw new Problem('noRelay');
+        const paid = stealthAddressFor(target, crypto.getRandomValues(new Uint8Array(32)));
+        notes.push({ stealthAddress: paid.address, ephemeralPubKey: hexOf(paid.ephemeralPubKey), metadata: hexOf(tokenMetadata(paid.viewTag, NET.base.usdc, r.value)) });
+        return { to: paid.address, value: r.value };
+      });
+      if (notes.length > GASLESS_MAX_NOTES) throw new Problem('tooMany');
+      // Left to the wallet, a run made only of stealth codes is paid with stealth money first, any other with the rest; a pocket named pays alone. The pockets are joined only on a second press.
+      const planned = planFromPockets(rotation.spendable, payouts, pricing, rotation.fresh, { prefer: notes.length === rows.length ? 'stealth' : 'plain', choice: pocket, mix: mixOk === mixKey });
+      if (planned === 'no-funds') throw new Problem('noFunds');
+      if (planned === 'too-many') throw new Problem('tooMany');
+      if (planned === 'needs-mix') throw new Problem('needsMix');
+      if (planned === 'pocket-short') throw new Problem('pocketShort');
+      announcePlan(planned.plan);
+      setBatch({ asset, rows, fee: planned.plan.fee, plan: planned.plan, notes, from: planned.from, joined: planned.joined });
       setStep('review');
     } catch (err) {
       const code = err instanceof Problem ? err.code : '';
       setMixOk(code === 'needsMix' ? mixKey : '');
-      setError(code === 'needsMix' ? t.pockets.mixStop : code === 'noFunds' ? t.noFunds : code === 'noGas' ? t.noGas : code === 'noRelay' ? t.gasless.unavailable : code === 'tooMany' ? t.gasless.tooMany : t.nodesDown);
+      setError(
+        code === 'needsMix'
+          ? t.pockets.mixStop
+          : code === 'pocketShort' && pocket !== 'auto' && totals
+            ? t.pockets.short.replace('{sum}', amountText(asset, totals[pocket]))
+            : code === 'noFunds' || code === 'pocketShort'
+              ? t.noFunds
+              : code === 'noRelay'
+                ? t.gasless.unavailable
+                : code === 'tooMany'
+                  ? t.gasless.tooMany
+                  : t.nodesDown,
+      );
       setStep('form');
     }
   };
@@ -1786,17 +1787,12 @@ function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; pr
   const launch = async () => {
     if (!batch) return;
     setStep('sending');
-    const ids: string[] = [];
     try {
-      if (batch.kind === 'relay') ids.push(await sendPlan(wallet, batch.plan, batch.notes));
-      else for (const one of batch.prepared) ids.push(await executeTransfer(wallet, one));
-      setSent(ids);
+      setSent(await sendPlan(wallet, batch.plan, batch.notes));
       setStep('done');
     } catch (err) {
-      setSent(ids);
-      // Some may have gone before the failure: say exactly how many, so nothing is paid twice.
-      setError(batch.kind === 'each' && ids.length > 0 ? `${b.partial.replace('{done}', String(ids.length)).replace('{n}', String(batch.rows.length))} ${relayErrorText(t, err)}` : relayErrorText(t, err));
-      setStep(ids.length > 0 ? 'done' : 'review');
+      setError(relayErrorText(t, err));
+      setStep('review');
     }
   };
 
@@ -1823,22 +1819,13 @@ function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; pr
     );
   }
   if (step === 'done' && batch) {
-    const explorer = networkOf(batch.asset) === 'tron' ? NET.tron.explorerTx : evmOf(batch.asset).explorerTx;
     return (
       <section class="panel">
         <h2 class="title">{t.sentTitle}</h2>
-        {error ? (
-          <p class="alert" role="alert">
-            {error}
-          </p>
-        ) : (
-          <p class="lead">{t.sentNote}</p>
-        )}
-        {sent.map((id, i) => (
-          <a key={id} class="btn" href={explorer(id)} target="_blank" rel="noopener noreferrer">
-            {batch.kind === 'relay' ? t.viewTx : `${t.viewTx}: ${batch.rows[i]?.contact.name ?? ''}`}
-          </a>
-        ))}
+        <p class="lead">{t.sentNote}</p>
+        <a class="btn" href={evmOf(batch.asset).explorerTx(sent)} target="_blank" rel="noopener noreferrer">
+          {t.viewTx}
+        </a>
         <button class="btn btn--accent" onClick={() => onClose(true)}>
           {t.done}
         </button>
@@ -1847,7 +1834,6 @@ function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; pr
   }
   if (step === 'review' && batch) {
     const a = batch.asset;
-    const feeAsset = batch.kind === 'relay' ? a : feeAssetOf(a);
     const paid = batch.rows.reduce((sum, r) => sum + r.value, 0n);
     return (
       <section class="panel">
@@ -1874,26 +1860,23 @@ function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; pr
             {batch.rows.length} · {amountText(a, paid)} {a.ticker} <span class="dim">{a.net}</span>
             <span class="dim">{usd(a, paid)}</span>
           </dd>
-          <dt>{batch.kind === 'relay' ? t.gasless.feeLabel : b.feeAll}</dt>
+          <dt>{t.gasless.feeLabel}</dt>
           <dd>
-            {amountText(feeAsset, batch.fee)} {feeAsset.ticker}
-            <span class="dim">{usd(feeAsset, batch.fee)}</span>
+            {amountText(a, batch.fee)} {a.ticker}
+            <span class="dim">{usd(a, batch.fee)}</span>
           </dd>
-          {feeAsset.id === a.id && (
-            <>
-              <dt>{t.total}</dt>
-              <dd class="review-total">
-                {amountText(a, paid + batch.fee)} {a.ticker}
-                <span class="dim">{usd(a, paid + batch.fee)}</span>
-              </dd>
-            </>
-          )}
+          <dt>{t.total}</dt>
+          <dd class="review-total">
+            {amountText(a, paid + batch.fee)} {a.ticker}
+            <span class="dim">{usd(a, paid + batch.fee)}</span>
+          </dd>
         </dl>
         <p class="note">
-          {batch.kind === 'relay' ? `${batch.plan.via ? `${t.gasless.gathered.replace('{n}', String(batch.plan.sources.length))} ` : ''}${b.multiUsdc}` : b.multiEach}
+          {batch.plan.via ? `${t.gasless.gathered.replace('{n}', String(batch.plan.sources.length))} ` : ''}
+          {b.multiUsdc}
         </p>
-        {batch.kind === 'relay' && batch.from === 'both' && <p class="alert">{t.pockets.reviewMix}</p>}
-        {batch.kind === 'relay' && batch.from !== 'both' && batch.joined > 0 && <p class="note">{t.pockets.reviewJoined.replace('{n}', String(batch.joined))}</p>}
+        {batch.from === 'both' && <p class="alert">{t.pockets.reviewMix}</p>}
+        {batch.from !== 'both' && batch.joined > 0 && <p class="note">{t.pockets.reviewJoined.replace('{n}', String(batch.joined))}</p>}
         <p class="alert">{t.reviewNote}</p>
         <label class="field">
           <span class="field-label">{t.confirmPassword}</span>
@@ -1915,43 +1898,93 @@ function MultiSend({ t, wallet, prices, onClose }: { t: Dict; wallet: Wallet; pr
       </section>
     );
   }
+  // What the wallet holds of the coin: as the home screen counts it, or the two pockets together once they are read.
+  const held = balances[asset.id] ?? (totals ? totals.plain + totals.stealth : null);
+  if (step === 'pick') {
+    return (
+      <section class="panel">
+        <h2 class="title">{b.multiTitle}</h2>
+        <p class="lead">{b.multiLead}</p>
+        {/* One coin is paid this way, so it is named and not chosen: its mark, its network and what the wallet holds of it. */}
+        <div class="picker">
+          <div class="picker-now picker-now--still">
+            <CoinIcon ticker={asset.ticker} />
+            <span class="picker-name">
+              <b>{asset.ticker}</b>
+              <small>{asset.net}</small>
+            </span>
+            <span class="picker-sum">{held === null ? '' : amountText(asset, held)}</span>
+          </div>
+        </div>
+        {/* The two pockets are always shown, each with what it holds: the sum above is the two together. An empty pocket cannot be named to pay. */}
+        <div class="field">
+          <span class="field-label">{t.pockets.label}</span>
+          <div class="pockets" role="radiogroup" aria-label={t.pockets.label}>
+            {(['auto', 'plain', 'stealth'] as const).map((p) => (
+              <button key={p} type="button" role="radio" aria-checked={pocket === p} class="pockets-item" disabled={p !== 'auto' && (!totals || totals[p] === 0n)} onClick={() => (setPocket(p), setError(''))}>
+                <span>{t.pockets[p]}</span>
+                <small>{p === 'auto' ? b.pocketAuto : totals ? amountText(asset, totals[p]) : '…'}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        <ContactChecks t={t} contacts={mine} picked={picked} onChange={(ids) => (setPicked(ids), setError(''))} />
+        {error && (
+          <p class="alert" role="alert">
+            {error}
+          </p>
+        )}
+        <div class="row">
+          <button type="button" class="btn" onClick={() => onClose(false)}>
+            {t.back}
+          </button>
+          <button type="button" class="btn btn--accent" onClick={() => (chosen.length === 0 ? setError(b.multiPick) : (setError(''), setStep('form')))}>
+            {t.next}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  // What the sums entered so far come to, for the line under them.
+  const total = chosen.reduce((sum, c) => sum + (parseUnits((amounts[c.id] ?? '').trim(), asset.decimals) ?? 0n), 0n);
   return (
     <form class="panel" autocomplete="off" onSubmit={(e) => void prepare(e)}>
       <h2 class="title">{b.multiTitle}</h2>
-      <p class="lead">{b.multiLead}</p>
-      {assets.length > 1 && (
-        <div class="seg seg--four" role="tablist">
-          {assets.map((a) => (
-            <button key={a.id} type="button" role="tab" aria-selected={a.id === asset.id} class="seg-item" onClick={() => (setAssetId(a.id), setError(''))}>
-              {a.ticker}
-              <span class="seg-net">{a.net}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {mine.map((c) => (
-        <label key={c.id} class="field">
-          <span class="field-label">
-            {c.name} <span class="dim">{shortAddress(c.address)}</span>
+      <p class="lead">
+        {b.multiSums}{' '}
+        <span class="dim">
+          {asset.ticker} {asset.net}
+        </span>
+      </p>
+      <div class="people">
+        {chosen.map((c) => (
+          <label key={c.id} class="people-row people-row--sum">
+            <ContactPic address={c.address} />
+            <span class="picker-name">
+              <span class="people-who">{c.name}</span>
+              <small>{addressEnds(c.address)}</small>
+            </span>
+            <input class="input" type="text" inputMode="decimal" placeholder="0.0" aria-label={`${c.name}, ${asset.ticker}`} value={amounts[c.id] ?? ''} onInput={(e) => setAmounts({ ...amounts, [c.id]: e.currentTarget.value })} />
+          </label>
+        ))}
+        {/* The last row of the same table: how many are paid and what the sums come to, the figure under the figures above it. */}
+        <div class="people-total">
+          <span>
+            {b.multiTotal} <span class="dim">· {b.recipients}: {chosen.length}</span>
           </span>
-          <input
-            class="input"
-            type="text"
-            inputMode="decimal"
-            placeholder={`0.0 ${asset.ticker}`}
-            value={amounts[c.id] ?? ''}
-            onInput={(e) => setAmounts({ ...amounts, [c.id]: e.currentTarget.value })}
-          />
-        </label>
-      ))}
-      <p class="note">{isRotated(asset) ? b.multiUsdc : b.multiEach}</p>
+          <b>
+            <span class="dim">{asset.ticker}</span> {amountText(asset, total)}
+          </b>
+        </div>
+      </div>
+      <p class="note">{b.multiUsdc}</p>
       {error && (
         <p class="alert" role="alert">
           {error}
         </p>
       )}
       <div class="row">
-        <button type="button" class="btn" onClick={() => onClose(false)}>
+        <button type="button" class="btn" onClick={() => (setError(''), setStep('pick'))}>
           {t.back}
         </button>
         <button type="submit" class="btn btn--accent">
@@ -2481,6 +2514,7 @@ function Pocket({
         t={t}
         wallet={wallet}
         prices={prices}
+        balances={balances}
         onClose={(done) => {
           setView(done ? 'main' : 'contacts');
           if (done) void refresh();

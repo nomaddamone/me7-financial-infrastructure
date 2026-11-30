@@ -204,3 +204,123 @@
 .picker--compact .picker-now .picker-name b {
   font-size: 16px;
 }
+
+/* Picking several contacts: a box in each row, a count above. */
+.people-pick {
+  display: grid;
+  gap: 6px;
+}
+.people-count {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--dim);
+}
+.people-row--check {
+  grid-template-columns: auto auto 1fr auto;
+}
+.people-box {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--bg);
+  border: 1px solid var(--dim);
+  border-radius: 2px;
+}
+.people-row--check[aria-checked='true'] .people-box {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+.people-row--check[aria-checked='true'] .people-code {
+  color: var(--fg);
+}
+.people-row--check:not([aria-checked='true']) {
+  color: var(--dim);
+}
+.people-row--check:not([aria-checked='true']) .people-pic {
+  opacity: 0.55;
+}
+
+/* A sum for each of those picked: the same rows with a field at the right. */
+.people-row--sum {
+  grid-template-columns: auto 1fr minmax(96px, 38%);
+  cursor: default;
+}
+.people-row--sum .input {
+  text-align: right;
+}
+/* The table's last row. Its figure ends where the figures in the fields end: a field's frame and inner space further in than the row's own. */
+.people-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 23px 11px 12px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+.people-total b {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.people-total b .dim {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* The same line where there is nothing to choose: it names the coin and is not pressed. */
+.picker-now--still {
+  grid-template-columns: auto 1fr auto;
+  cursor: default;
+}
+
+/* The two pockets and "let the wallet choose", as three even cells with what each holds. */
+.pockets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.pockets-item {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--line);
+  cursor: pointer;
+  min-width: 0;
+}
+.pockets-item:last-child {
+  border-right: 0;
+}
+.pockets-item small {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pockets-item span {
+  font-size: 13px;
+}
+.pockets-item small {
+  color: var(--fg);
+}
+.pockets-item[aria-checked='true'] {
+  background: var(--fg);
+  color: #444;
+}
+.pockets-item[aria-checked='true'] small {
+  color: #000;
+  font-weight: 700;
+}
+.pockets-item:disabled {
+  cursor: default;
+  opacity: 0.45;
+}

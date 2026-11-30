@@ -185,3 +185,51 @@ export function ContactList({
     </div>
   );
 }
+
+/** The small picture of an address, as in every row of contacts. */
+export function ContactPic({ address }: { address: string }) {
+  return (
+    <svg class="people-pic" viewBox="0 0 5 5" aria-hidden="true">
+      {addressPattern(coded(address)).map((row, y) => row.map((on, x) => on && <rect key={`${x}.${y}`} x={x} y={y} width="1.02" height="1.02" />))}
+    </svg>
+  );
+}
+/** The two ends of an address, for a row too narrow for all of it. */
+export const addressEnds = ends;
+
+/**
+ * Contacts to pick several of: the same rows, each with a box that is ticked at a press. Above them, how many are
+ * picked and a way to pick or drop them all at once.
+ */
+export function ContactChecks({ t, contacts, picked, onChange }: { t: Dict; contacts: readonly { id: string; name: string; address: string }[]; picked: readonly string[]; onChange: (ids: string[]) => void }) {
+  const p = t.picker;
+  const all = contacts.length > 0 && contacts.every((c) => picked.includes(c.id));
+  return (
+    <div class="people-pick">
+      <div class="people-count">
+        <span>{p.picked.replace('{n}', String(picked.length)).replace('{all}', String(contacts.length))}</span>
+        <button type="button" class="linklike" onClick={() => onChange(all ? [] : contacts.map((c) => c.id))}>
+          {all ? p.pickNone : p.pickAll}
+        </button>
+      </div>
+      <div class="people">
+        {contacts.map((c) => {
+          const on = picked.includes(c.id);
+          return (
+            <button key={c.id} type="button" role="checkbox" aria-checked={on} class="people-row people-row--check" onClick={() => onChange(on ? picked.filter((id) => id !== c.id) : [...picked, c.id])}>
+              <span class="people-box" aria-hidden="true">
+                {on ? '✓' : ''}
+              </span>
+              <ContactPic address={c.address} />
+              <span class="picker-name">
+                <span class="people-who">{c.name}</span>
+                <small>{ends(c.address)}</small>
+              </span>
+              <span class="people-code">{addressCode(coded(c.address))}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
