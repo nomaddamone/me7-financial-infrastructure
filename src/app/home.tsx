@@ -69,6 +69,7 @@ import { HeldNote } from './held.tsx';
 import { markTold, quarantined, quarantineOf, syncQuarantine, type Quarantined } from './quarantine.ts';
 import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
+import { AssetPicker } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
 import { Hearer, heardNote, Whisper } from './whisper.tsx';
 import { addressCode } from '../core/payqr.ts';
@@ -906,6 +907,7 @@ function Send({
   t,
   wallet,
   prices,
+  balances,
   initial,
   onClose,
   onAml,
@@ -913,6 +915,8 @@ function Send({
   t: Dict;
   wallet: Wallet;
   prices: UsdPrices | null;
+  /** What the wallet holds of each coin, for the choice of the coin sent. */
+  balances: Readonly<Record<string, bigint | null>>;
   initial?: AssetDef;
   onClose: (sent: boolean) => void;
   /** Leave for the address check with the recipient's address in hand. */
@@ -1378,25 +1382,17 @@ function Send({
   return (
     <form class="panel" autocomplete="off" onSubmit={(e) => void prepare(e)}>
       <h2 class="title">{t.sendTitle}</h2>
-      <div class="seg seg--four" role="tablist">
-        {ASSETS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            role="tab"
-            aria-selected={a.id === asset.id}
-            class="seg-item"
-            disabled={toNetwork !== null && networkOf(a) !== toNetwork}
-            onClick={() => {
-              setAsset(a);
-              setError('');
-            }}
-          >
-            {a.ticker}
-            <span class="seg-net">{a.net}</span>
-          </button>
-        ))}
-      </div>
+      <AssetPicker
+        t={t}
+        assets={ASSETS}
+        value={asset}
+        balances={balances}
+        blocked={(a) => toNetwork !== null && networkOf(a) !== toNetwork}
+        onPick={(a) => {
+          setAsset(a);
+          setError('');
+        }}
+      />
       {crossable && (
         <div class="field">
           <span class="field-label">{t.cross.modeLabel}</span>
@@ -2541,6 +2537,7 @@ function Pocket({
         t={t}
         wallet={wallet}
         prices={prices}
+        balances={balances}
         initial={selected ?? undefined}
         onClose={(sent) => {
           setUnfinished(openCrossings(wallet)[0] ?? null);

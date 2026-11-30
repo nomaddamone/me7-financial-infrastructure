@@ -1,0 +1,89 @@
+/* The coin sent: one line, and the list it opens. */
+.picker {
+  display: grid;
+}
+.picker-now,
+.picker-row {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  background: none;
+  cursor: pointer;
+}
+.picker-now {
+  grid-template-columns: auto 1fr auto auto;
+  padding: 10px 12px;
+  color: var(--fg);
+  border: 1px solid var(--fg);
+}
+.picker-name {
+  display: grid;
+  line-height: 1.25;
+  min-width: 0;
+}
+.picker-name b {
+  font-size: 16px;
+}
+.picker-name small {
+  font-size: 11px;
+  color: var(--dim);
+}
+.picker-sum {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.picker-list {
+  display: grid;
+  margin-top: -1px;
+  border: 1px solid var(--line);
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+}
+.picker-group {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+}
+.picker-row {
+  grid-template-columns: auto 1fr auto;
+  padding: 8px 12px;
+  color: var(--dim);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.picker-row:last-child {
+  border-bottom: 0;
+}
+.picker-row .picker-name {
+  font-size: 15px;
+}
+.picker-row .coin {
+  color: var(--glyph);
+}
+.picker-row:hover:not(:disabled),
+.picker-row:focus-visible {
+  color: var(--fg);
+}
+.picker-row[aria-selected='true'] {
+  background: var(--fg);
+  color: #000;
+}
+.picker-row[aria-selected='true'] .picker-name small,
+.picker-row[aria-selected='true'] .picker-sum {
+  color: #444;
+}
+.picker-row[aria-selected='true'] .coin {
+  color: #000;
+  border-color: #000;
+  background: none;
+}
+.picker-row:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
