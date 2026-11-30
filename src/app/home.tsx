@@ -69,7 +69,7 @@ import { HeldNote } from './held.tsx';
 import { markTold, quarantined, quarantineOf, syncQuarantine, type Quarantined } from './quarantine.ts';
 import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
-import { AssetPicker, ContactRows } from './picker.tsx';
+import { AssetPicker, ContactList, ContactRows } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
 import { Hearer, heardNote, Whisper } from './whisper.tsx';
 import { addressCode } from '../core/payqr.ts';
@@ -1560,9 +1560,11 @@ function Send({
 }
 
 /** The address book: add a named address for a coin, remove one, or start a run of payments to several. */
-function Contacts({ t, wallet, onClose, onMulti }: { t: Dict; wallet: Wallet; onClose: () => void; onMulti: () => void }) {
+export function Contacts({ t, wallet, onClose, onMulti }: { t: Dict; wallet: Wallet; onClose: () => void; onMulti: () => void }) {
   const b = t.book;
   const [contacts, setContacts] = useState<Contact[]>(() => loadContacts(wallet.evm));
+  // The form for a new contact stays folded under its button until the button is pressed, and folds at another press.
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [assetId, setAssetId] = useState(ASSETS[0]?.id ?? '');
   const [address, setAddress] = useState('');
@@ -1601,6 +1603,7 @@ function Contacts({ t, wallet, onClose, onMulti }: { t: Dict; wallet: Wallet; on
     setName('');
     setAddress('');
     setError('');
+    setAdding(false);
   };
   return (
     <section class="panel">
@@ -1608,58 +1611,59 @@ function Contacts({ t, wallet, onClose, onMulti }: { t: Dict; wallet: Wallet; on
       {contacts.length === 0 ? (
         <p class="lead">{b.empty}</p>
       ) : (
-        <ul class="rows">
-          {contacts.map((c) => {
-            const a = ASSETS.find((x) => x.id === c.asset);
-            return (
-              <li key={c.id} class="asset-li">
-                <div class="asset-row asset-row--plain">
-                  <span class="asset-name">
-                    <span>
-                      {c.name}{' '}
-                      <span class="dim">
-                        {a ? `${a.ticker} ${a.net}` : c.asset} · {parseStealthCode(c.address) ? 'stealth ' : ''}
-                        {shortAddress(c.address)}
-                      </span>
-                    </span>
-                  </span>
-                  <button class="btn btn--small" aria-label={`${b.remove} ${c.name}`} onClick={() => store(contacts.filter((x) => x.id !== c.id))}>
-                    {b.remove}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <ContactList contacts={[...contacts].reverse()} assets={ASSETS} removeLabel={b.remove} onRemove={(id) => store(contacts.filter((x) => x.id !== id))} />
       )}
-      <form class="book-form" autocomplete="off" onSubmit={add}>
-        <h3 class="label">{b.addTitle}</h3>
-        <label class="field">
-          <span class="field-label">{b.name}</span>
-          <input class="input" type="text" maxLength={CONTACT_NAME_MAX} value={name} onInput={(e) => setName(e.currentTarget.value)} />
-        </label>
-        <span class="field-label">{b.coin}</span>
-        <div class="seg seg--four" role="tablist">
-          {ASSETS.map((a) => (
-            <button key={a.id} type="button" role="tab" aria-selected={a.id === assetId} class="seg-item" onClick={() => setAssetId(a.id)}>
-              {a.ticker}
-              <span class="seg-net">{a.net}</span>
-            </button>
-          ))}
-        </div>
-        <label class="field">
-          <span class="field-label">{b.address}</span>
-          <input class="input" type="text" autocapitalize="none" autocorrect="off" spellcheck={false} value={address} onInput={(e) => setAddress(e.currentTarget.value)} />
-        </label>
-        {error && (
-          <p class="alert" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" class="btn">
-          {b.add}
+      <div class="book-new">
+        <button
+          type="button"
+          class="book-toggle"
+          aria-expanded={adding}
+          onClick={() => {
+            setAdding((v) => !v);
+            setError('');
+          }}
+        >
+          <span>{b.addTitle}</span>
+          <span aria-hidden="true">{adding ? '▴' : '▾'}</span>
         </button>
-      </form>
+        {adding && (
+          <form class="book-form" autocomplete="off" onSubmit={add}>
+            <div class="field">
+              <span class="field-label">{b.coin}</span>
+              {/* The same choice as in a transfer, as one field among the others and without sums: a contact is kept whether or not the wallet holds the coin. */}
+              <AssetPicker compact t={t} assets={ASSETS} value={ASSETS.find((a) => a.id === assetId) ?? (ASSETS[0] as AssetDef)} balances={{}} blocked={() => false} onPick={(a) => setAssetId(a.id)} />
+            </div>
+            <label class="field">
+              <span class="field-label">{b.name}</span>
+              <input class="input" type="text" maxLength={CONTACT_NAME_MAX} value={name} onInput={(e) => setName(e.currentTarget.value)} />
+            </label>
+            <label class="field">
+              <span class="field-label">{b.address}</span>
+              <input class="input" type="text" autocapitalize="none" autocorrect="off" spellcheck={false} value={address} onInput={(e) => setAddress(e.currentTarget.value)} />
+            </label>
+            {error && (
+              <p class="alert" role="alert">
+                {error}
+              </p>
+            )}
+            <div class="row">
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  setAdding(false);
+                  setError('');
+                }}
+              >
+                {b.cancel}
+              </button>
+              <button type="submit" class="btn btn--accent">
+                {b.add}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
       <p class={synced === 'offline' ? 'alert' : 'note'}>{synced === 'offline' ? b.syncOffline : synced === 'local' ? b.localNote : b.syncNote}</p>
       <div class="row">
         <button class="btn" onClick={onClose}>

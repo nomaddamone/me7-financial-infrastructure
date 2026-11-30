@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addressCode, addressPattern } from '../core/payqr.ts';
+import { parseStealthCode } from '../core/stealth.ts';
 import { formatUnits } from '../net/balances.ts';
 import type { AssetDef } from './assets.ts';
 import type { Dict } from './i18n.ts';
 import { CoinIcon } from './icons.tsx';
 import './picker.css';
+
+/** What an address's picture and code are made from: the address itself, or, for a stealth code, the key inside it, as on the screen that shows the code to its owner. */
+const coded = (address: string): string => parseStealthCode(address)?.meta ?? address;
+const ends = (address: string) => (address.length > 18 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address);
 
 const amountText = (a: AssetDef, units: bigint) => {
   const text = formatUnits(units, a.decimals, a.shown);
@@ -23,6 +28,7 @@ export function AssetPicker({
   balances,
   blocked,
   onPick,
+  compact,
 }: {
   t: Dict;
   assets: readonly AssetDef[];
@@ -32,6 +38,8 @@ export function AssetPicker({
   /** A coin that cannot be chosen now (the address typed belongs to another network). */
   blocked: (a: AssetDef) => boolean;
   onPick: (a: AssetDef) => void;
+  /** As one field among others in a form: the same line, a little lower. */
+  compact?: boolean;
 }) {
   const p = t.picker;
   const [open, setOpen] = useState(false);
@@ -72,7 +80,7 @@ export function AssetPicker({
   );
 
   return (
-    <div class="picker">
+    <div class={compact ? 'picker picker--compact' : 'picker'}>
       <button type="button" class="picker-now" aria-haspopup="listbox" aria-expanded={open} aria-label={p.choose} onClick={() => setOpen((v) => !v)}>
         <CoinIcon ticker={value.ticker} />
         <span class="picker-name">
@@ -108,19 +116,18 @@ export function ContactRows({ t, contacts, to, onPick }: { t: Dict; contacts: re
   const first = contacts.slice(0, 3);
   const chosen = contacts.find((c) => c.address === to);
   const shown = open ? contacts : chosen && !first.includes(chosen) ? [chosen, ...first.slice(0, 2)] : first;
-  const ends = (address: string) => (address.length > 18 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address);
   return (
     <span class="people">
       {shown.map((c) => (
         <button key={c.id} type="button" class="people-row" aria-pressed={c.address === to} onClick={() => onPick(c.address)}>
           <svg class="people-pic" viewBox="0 0 5 5" aria-hidden="true">
-            {addressPattern(c.address).map((row, y) => row.map((on, x) => on && <rect key={`${x}.${y}`} x={x} y={y} width="1.02" height="1.02" />))}
+            {addressPattern(coded(c.address)).map((row, y) => row.map((on, x) => on && <rect key={`${x}.${y}`} x={x} y={y} width="1.02" height="1.02" />))}
           </svg>
           <span class="picker-name">
-            {c.name}
+            <span class="people-who">{c.name}</span>
             <small>{ends(c.address)}</small>
           </span>
-          <span class="people-code">{addressCode(c.address)}</span>
+          <span class="people-code">{addressCode(coded(c.address))}</span>
         </button>
       ))}
       {contacts.length > 3 && (
@@ -129,5 +136,52 @@ export function ContactRows({ t, contacts, to, onPick }: { t: Dict; contacts: re
         </button>
       )}
     </span>
+  );
+}
+
+/**
+ * The address book's own list, in the same rows: the address's picture, the name with its coin and network, the
+ * code with the address's ends under it, and a small button that removes the contact.
+ */
+export function ContactList({
+  contacts,
+  assets,
+  removeLabel,
+  onRemove,
+}: {
+  contacts: readonly { id: string; name: string; address: string; asset: string }[];
+  assets: readonly AssetDef[];
+  /** What the removing button is called, for those who do not see it. */
+  removeLabel: string;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <div class="people">
+      {contacts.map((c) => {
+        const a = assets.find((x) => x.id === c.asset);
+        const stealth = parseStealthCode(c.address);
+        return (
+          <div key={c.id} class="people-row people-row--kept">
+            <svg class="people-pic" viewBox="0 0 5 5" aria-hidden="true">
+              {addressPattern(coded(c.address)).map((row, y) => row.map((on, x) => on && <rect key={`${x}.${y}`} x={x} y={y} width="1.02" height="1.02" />))}
+            </svg>
+            <span class="picker-name">
+              <span class="people-who">{c.name}</span>
+              <small>
+                {a ? `${a.ticker} ${a.net}` : c.asset}
+                {stealth ? ' · stealth' : ''}
+              </small>
+            </span>
+            <span class="people-side">
+              <span class="people-code">{addressCode(coded(c.address))}</span>
+              <small>{ends(c.address)}</small>
+            </span>
+            <button type="button" class="people-x" aria-label={`${removeLabel} ${c.name}`} title={removeLabel} onClick={() => onRemove(c.id)}>
+              ×
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -569,6 +569,55 @@
   display: grid;
   gap: 12px;
 }
+/* A new contact: a wide button that opens the form under it and folds it again; the form is framed, every field the same height and width. */
+.book-new {
+  display: grid;
+}
+.book-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--fg);
+  background: none;
+  border: 1px solid var(--fg);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+.book-toggle > span:first-child::before {
+  content: '+ ';
+}
+.book-toggle:hover,
+.book-toggle:focus-visible {
+  background: var(--fg);
+  color: var(--bg);
+}
+.book-toggle[aria-expanded='true'] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.book-toggle[aria-expanded='true'] > span:first-child::before {
+  content: '− ';
+}
+.book-form {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+  animation: book-open 0.16s ease-out;
+}
+@keyframes book-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
 
 /* The receive screen: four even tabs, and the address list as three aligned columns. */
 .seg--tabs .seg-item {
