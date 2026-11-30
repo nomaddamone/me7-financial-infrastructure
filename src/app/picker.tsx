@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { addressCode, addressPattern } from '../core/payqr.ts';
 import { formatUnits } from '../net/balances.ts';
 import type { AssetDef } from './assets.ts';
 import type { Dict } from './i18n.ts';
@@ -92,5 +93,41 @@ export function AssetPicker({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The contacts kept for the coin being sent, as rows under the address field: the address's picture, the name, the
+ * two ends of the address and its eight-digit code, which is what gets compared when it matters. The three newest
+ * are shown, and the one chosen; the rest open at a press. A press puts the address into the field.
+ */
+export function ContactRows({ t, contacts, to, onPick }: { t: Dict; contacts: readonly { id: string; name: string; address: string }[]; to: string; onPick: (address: string) => void }) {
+  const p = t.picker;
+  const [open, setOpen] = useState(false);
+  if (contacts.length === 0) return null;
+  const first = contacts.slice(0, 3);
+  const chosen = contacts.find((c) => c.address === to);
+  const shown = open ? contacts : chosen && !first.includes(chosen) ? [chosen, ...first.slice(0, 2)] : first;
+  const ends = (address: string) => (address.length > 18 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address);
+  return (
+    <span class="people">
+      {shown.map((c) => (
+        <button key={c.id} type="button" class="people-row" aria-pressed={c.address === to} onClick={() => onPick(c.address)}>
+          <svg class="people-pic" viewBox="0 0 5 5" aria-hidden="true">
+            {addressPattern(c.address).map((row, y) => row.map((on, x) => on && <rect key={`${x}.${y}`} x={x} y={y} width="1.02" height="1.02" />))}
+          </svg>
+          <span class="picker-name">
+            {c.name}
+            <small>{ends(c.address)}</small>
+          </span>
+          <span class="people-code">{addressCode(c.address)}</span>
+        </button>
+      ))}
+      {contacts.length > 3 && (
+        <button type="button" class="people-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? p.less : p.all.replace('{n}', String(contacts.length))}
+        </button>
+      )}
+    </span>
   );
 }

@@ -69,7 +69,7 @@ import { HeldNote } from './held.tsx';
 import { markTold, quarantined, quarantineOf, syncQuarantine, type Quarantined } from './quarantine.ts';
 import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
-import { AssetPicker } from './picker.tsx';
+import { AssetPicker, ContactRows } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
 import { Hearer, heardNote, Whisper } from './whisper.tsx';
 import { addressCode } from '../core/payqr.ts';
@@ -1375,7 +1375,9 @@ function Send({
   }
   const isToken = asset.kind === 'erc20' || asset.kind === 'trc20';
   // Contacts saved for this coin: one tap puts the address in.
-  const saved = loadContacts(wallet.evm).filter((c) => c.asset === asset.id);
+  const saved = loadContacts(wallet.evm)
+    .filter((c) => c.asset === asset.id)
+    .reverse();
   // What the typed amount is worth right now, shown under the field as it is typed.
   const typed = all ? null : parseUnits(amount, asset.decimals);
   const typedUsd = typed !== null && typed > 0n && prices ? usdValue(asset, typed, prices) : null;
@@ -1468,15 +1470,7 @@ function Send({
             <span class="dim">{t.stealth.payNote}</span>
           </span>
         )}
-        {saved.length > 0 && (
-          <span class="chips">
-            {saved.map((c) => (
-              <button key={c.id} type="button" class={cls('chip', c.address === to && 'chip--on')} onClick={() => setTo(c.address)}>
-                {c.name}
-              </button>
-            ))}
-          </span>
-        )}
+        <ContactRows t={t} contacts={saved} to={to} onPick={setTo} />
       </label>
       <label class="field">
         <span class="field-label">

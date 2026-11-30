@@ -27,6 +27,8 @@ const ru = {
     choose: 'выбрать монету',
     held: 'есть на счёте',
     others: 'остальные',
+    all: 'все контакты · {n}',
+    less: 'свернуть',
   },
   sign: {
     toQr: 'Это знак me7: его читает сканер me7. Нажмите на него, чтобы показать обычный QR-код.',
@@ -1159,6 +1161,8 @@ const en: Dict = {
     choose: 'choose a coin',
     held: 'you hold',
     others: 'the rest',
+    all: 'all contacts · {n}',
+    less: 'fold',
   },
   sign: {
     toQr: 'This is the me7 sign: the me7 scanner reads it. Tap it to show an ordinary QR code.',
