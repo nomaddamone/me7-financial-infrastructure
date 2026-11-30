@@ -46,6 +46,13 @@ const text = (c: C, s: string, x: number, y: number, size: number) => {
   c.textAlign = 'center';
   c.fillText(s, x, y);
 };
+/** A piece of a ring, from one angle to another in turns of the circle. */
+const arc = (c: C, x: number, y: number, r: number, from: number, to: number, width = 5) => {
+  c.lineWidth = width;
+  c.beginPath();
+  c.arc(x, y, r, from * 2 * Math.PI, to * 2 * Math.PI);
+  c.stroke();
+};
 const tick = (c: C, x: number, y: number, s = 1) => line(c, [x - 13 * s, y, x - 3 * s, y + 10 * s, x + 15 * s, y - 12 * s], 7);
 const shield = (c: C, x: number, y: number) => {
   c.lineWidth = 6;
@@ -192,6 +199,23 @@ const FILMS: Record<string, readonly Draw[]> = {
     (c) => (text(c, '25', 120, 78, 46), text(c, 'usdc', 120, 116, 17)),
     (c) => (box(c, 34, 54, 76, 42), box(c, 130, 54, 76, 42), line(c, [88, 75, 152, 75], 6)),
     (c) => (ring(c, 120, 75, 46), tick(c, 120, 75)),
+  ],
+  // The sign: an address as broken rings round the name, found by a scanner's frame and read.
+  sign: [
+    (c) => text(c, '0x71c4…9f3a', 120, 82, 21),
+    (c) => (
+      ring(c, 120, 75, 66, 4),
+      [[0.02, 0.2], [0.27, 0.36], [0.45, 0.7], [0.78, 0.93]].forEach(([a, b]) => arc(c, 120, 75, 52, a as number, b as number, 8)),
+      [[0.1, 0.3], [0.4, 0.48], [0.58, 0.8], [0.88, 0.97]].forEach(([a, b]) => arc(c, 120, 75, 38, a as number, b as number, 8)),
+      [[0.0, 0.14], [0.3, 0.55], [0.7, 0.86]].forEach(([a, b]) => arc(c, 120, 75, 24, a as number, b as number, 8))
+    ),
+    (c) => (line(c, [44, 30, 44, 12, 62, 12], 6), line(c, [178, 12, 196, 12, 196, 30], 6), line(c, [196, 120, 196, 138, 178, 138], 6), line(c, [62, 138, 44, 138, 44, 120], 6), ring(c, 120, 75, 44, 4), tick(c, 120, 75, 1.4)),
+  ],
+  // The whisper: one phone says the address as sound, the other hears it.
+  whisper: [
+    (c) => (box(c, 22, 30, 46, 90), arc(c, 74, 75, 18, -0.12, 0.12, 5), box(c, 172, 30, 46, 90)),
+    (c) => (box(c, 22, 30, 46, 90), arc(c, 74, 75, 18, -0.12, 0.12, 5), arc(c, 74, 75, 40, -0.11, 0.11, 5), arc(c, 74, 75, 62, -0.1, 0.1, 5), arc(c, 74, 75, 84, -0.09, 0.09, 5), box(c, 172, 30, 46, 90)),
+    (c) => (box(c, 22, 30, 46, 90), box(c, 172, 30, 46, 90), tick(c, 195, 75, 0.9), text(c, '0x71…', 120, 142, 15)),
   ],
   batch: [
     (c) => (dot(c, 40, 75, 26), [24, 58, 92, 126].forEach((y) => ring(c, 204, y, 11))),

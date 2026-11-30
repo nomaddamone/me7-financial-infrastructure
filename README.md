@@ -30,7 +30,7 @@ The only official address of me7 is **https://me7.network**. Anything else that 
 | **USDT without TRX** | A USDT transfer on Tron from an address with no TRX: me7 pays the network, the fee is taken in USDT and shown before you confirm. |
 | **USDT and USDC on Ethereum without ETH** | A token transfer on Ethereum from an address with no ETH: me7 lends exactly the gas it burns and sends it with your two signed transfers as one bundle, so that all of it gets into a block or none of it does. The fee is taken in the coin you send. |
 | **Swaps between networks** | A coin on Base, Ethereum or Tron for a coin on another network (Tron, Bitcoin, Ethereum, Base), through NEAR Intents, to your own address there. For USDC on Base, USDT and USDC on Ethereum and USDT on Tron me7 pays the network. |
-| **A request for payment, as a link** | Name an amount of USDC and send a link. The payer needs no me7: they pay USDC on Base directly, or another coin from another network through NEAR Intents, and exactly the amount asked arrives. me7 takes no part and no fee. |
+| **A request for payment, as a link** | Name an amount of USDC and send a link. The payer needs no me7: they pay USDC on Base directly, or another coin from another network through NEAR Intents, and exactly the amount asked arrives. If less was sent than the swap needs, the page says how much is missing. me7 takes no part and no fee. |
 | **A card in Apple Wallet** | The balance in USDC on Base, a code to receive by and a notice on the lock screen when money arrives, as a card in Wallet on the iPhone. It only shows. For it me7's service has to know the addresses you open; it is given no keys, and forgets them when the card is removed. |
 | **Address rotation** | After every payment received the wallet hands out a new address. A payer sees their own transfer, not your whole balance. |
 | **Stealth addresses** | One code that never changes (ERC-5564): the payer's wallet makes a new address from it for every USDC payment, and only the receiver can find and spend it. Such an address never needs ETH. |
@@ -43,10 +43,12 @@ The only official address of me7 is **https://me7.network**. Anything else that 
 | **Address screening and quarantine** | Before a transfer is sent, every address is checked against scam and sanctions lists. Money that reaches you from a listed or frozen sender quarantines only the address it came to; the rest of the wallet works as usual. |
 | **AML check on request** | A risk report on any address, bought from BlockSec without an account and paid for in USDC. BlockSec sees me7, not who asked. One service's rating, not a guarantee. |
 | **Look-alike and freeze warnings** | An address made to pass for one you already pay to is called out before you send and hidden from the history. Before USDT moves on Tron, the token's own freeze list is asked about both sides. |
-| **Batch payment** | Several recipients in one operation: all of them are paid or none is. Stealth codes can be among them. |
+| **Paying several in one operation** | USDC on Base to several recipients at once: those to pay are ticked, each gets a sum, and all of them are paid or none is. Stealth codes can be among them, and either pocket can be named to pay. |
 | **Names** | Sending to a name such as anna.base.eth, and a name of your own for the main address, paid in USDC. |
 | **Ten seconds to cancel** | After you confirm, a transfer waits ten seconds and can be cancelled; once sent, a receipt is shown. |
-| **Branded QR and scanner** | A receiving code with an eight-digit address code to compare by eye or by voice; a scanner that acts only on addresses and payment links. |
+| **The me7 sign** | On the receive screen an address is shown as a sign: the name in the middle, three rings of arcs round it, a check sum inside. me7's scanner finds it by the circle round it and reads it at a slant and from a distance. A tap turns it into an ordinary QR code. |
+| **An address in a whisper** | The receiver's phone says an address as sound just under 20 kHz, the sender's phone hears it. Twenty bytes and a check sum in under four seconds, for addresses on Base, Ethereum, Tron and Bitcoin. The microphone is on for the listening screen only; nothing heard is kept or sent. |
+| **Branded QR and scanner** | A receiving code with an eight-digit address code to compare by eye or by voice; a scanner that acts only on addresses, payment links and me7's own sign. |
 
 Networks and coins: Base (USDC, ETH, cbBTC), Ethereum (ETH, USDT, USDC, DAI, LINK, WBTC), Tron (TRX, USDT), Bitcoin.
 
@@ -54,6 +56,7 @@ Networks and coins: Base (USDC, ETH, cbBTC), Ethereum (ETH, USDT, USDC, DAI, LIN
 
 - **No third-party code near the keys.** Cryptography comes from the audited [noble](https://paulmillr.com/noble/) and [scure](https://github.com/paulmillr/scure-base) libraries, pinned to exact versions. The interface is [Preact](https://preactjs.com). There are no analytics, no trackers, no remote scripts, no web fonts.
 - **A strict Content-Security-Policy.** The built site may run only its own code and talk only to the endpoints listed in [`src/net/endpoints.ts`](src/net/endpoints.ts).
+- **The camera and the microphone are asked for in one place each.** The camera by the scanner, the microphone by the screen that listens for an address. Pictures and sound are read in the page and go nowhere.
 - **Install scripts are off.** `.npmrc` sets `ignore-scripts=true`, so a dependency cannot run code at install time.
 - **Signatures are checked against an independent implementation.** The tests compare what the wallet signs with [ethers](https://ethers.org), byte for byte. ethers is used in tests only and is not part of the site.
 - **Signed releases.** Every release of the site is a list of files with their SHA-256, signed by a key that is not on the server. The server refuses anything unsigned and takes the site off the air if a file changes.
@@ -98,7 +101,7 @@ Sending USDC on Base without ETH, USDT on Tron without TRX and USDT and USDC on 
 
 | Path | What is there |
 |---|---|
-| [`src/core`](src/core) | Keys and signing, with no network access: entropy, recovery phrase, key file, vault, HD derivation, EVM / Tron / Bitcoin transactions, Ledger, signed USDC permissions, address rotation, stealth addresses, the look-alike check, contact encryption, QR payloads. |
+| [`src/core`](src/core) | Keys and signing, with no network access: entropy, recovery phrase, key file, vault, HD derivation, EVM / Tron / Bitcoin transactions, Ledger, signed USDC permissions, address rotation, stealth addresses, the look-alike check, contact encryption, QR payloads, the sign (`sign.ts`) and the address said as sound (`whisper.ts`). |
 | [`src/net`](src/net) | Everything that talks to the outside: nodes, balances, history, prices, swap, Peer. Every address the wallet may contact is in `endpoints.ts`. |
 | [`src/app`](src/app) | The interface: screens, texts in Russian and English, styles. |
 | [`test`](test) | Tests of all of the above. |
