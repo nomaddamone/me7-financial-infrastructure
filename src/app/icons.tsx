@@ -88,3 +88,67 @@ export const EarIcon = () =>
       <path d="M9.4 9.6a1.9 1.9 0 0 1 3.8 0c0 1.1-1 1.5-1.5 2.3" />
     </>,
   );
+
+/**
+ * The marks on the home tabs and on the pocket's four buttons. Each has a part
+ * that moves (class `mv`, and `mv2` for the one going the other way) when the
+ * tab is chosen or the button is touched: the motion itself is in home.css.
+ */
+const LIVE: Record<string, ComponentChildren> = {
+  pocket: (
+    <>
+      <circle class="mv" cx="11" cy="5.5" r="1.7" />
+      <path d="M4.5 5h13v7.5a6.5 6.5 0 0 1-13 0z" />
+      <path d="M7.5 8.6h7" />
+    </>
+  ),
+  vault: (
+    <>
+      <rect x="3.5" y="4" width="15" height="13" rx="1.5" />
+      <g class="mv">
+        <circle cx="10" cy="10.5" r="3" />
+        <path d="M10 7.5v1.6" />
+      </g>
+      <path d="M15.4 8.5v4M6.5 17v1.6M15.5 17v1.6" />
+    </>
+  ),
+  peer: (
+    <>
+      <circle cx="5.6" cy="6.4" r="2.4" />
+      <circle cx="16.4" cy="15.6" r="2.4" />
+      <path class="mv" d="M10.5 6.4h4a2 2 0 0 1 2 2v2M14.6 8.6l1.9 1.9 1.9-1.9" />
+      <path class="mv2" d="M11.5 15.6h-4a2 2 0 0 1-2-2v-2M3.6 13.4l1.9-1.9 1.9 1.9" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="5.5" width="16" height="11" rx="1.5" />
+      <path d="M3 9.5h16" />
+      <path class="mv" d="M6 13.4h3.4" />
+    </>
+  ),
+  send: <path class="mv" d="M6 16L16 6M8.6 6H16v7.4" />,
+  receive: <path class="mv" d="M16 6L6 16M6 8.6V16h7.4" />,
+  swap: (
+    <>
+      <path class="mv" d="M5 8h12M14 5l3 3-3 3" />
+      <path class="mv2" d="M17 14H5M8 11l-3 3 3 3" />
+    </>
+  ),
+  contacts: (
+    <>
+      <circle class="mv" cx="11" cy="8" r="3.2" />
+      <path d="M4.5 18a6.5 6.5 0 0 1 13 0" />
+    </>
+  ),
+};
+
+export type LiveName = 'pocket' | 'vault' | 'peer' | 'card' | 'send' | 'receive' | 'swap' | 'contacts';
+
+export function LiveIcon({ name }: { name: LiveName }) {
+  return (
+    <svg class={`live live--${name}`} viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      {LIVE[name]}
+    </svg>
+  );
+}

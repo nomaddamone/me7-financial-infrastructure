@@ -881,3 +881,104 @@
   padding-top: 4px;
   font-size: 12px;
 }
+
+/* The marks on the tabs and on the pocket's buttons: a part of each moves when the tab is chosen or the button is touched. */
+.live {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.tab .live {
+  width: 22px;
+  height: 22px;
+  margin: 0 auto 3px;
+}
+.btn.btn--mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn.btn--mark::before {
+  content: '[';
+}
+.btn.btn--mark::after {
+  content: ']';
+}
+.btn--mark .live {
+  width: 18px;
+  height: 18px;
+}
+.live .mv,
+.live .mv2 {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.live--pocket .mv {
+  opacity: 0;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) .live--send .mv {
+  animation: live-fly 0.7s ease-in-out;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) .live--receive .mv {
+  animation: live-land 0.7s ease-in-out;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) :is(.live--swap, .live--peer) .mv {
+  animation: live-right 0.6s ease-in-out;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) :is(.live--swap, .live--peer) .mv2 {
+  animation: live-left 0.6s ease-in-out;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) .live--contacts .mv {
+  animation: live-nod 0.6s ease-in-out;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) .live--pocket .mv {
+  animation: live-drop 0.8s ease-in;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) .live--vault .mv {
+  animation: live-dial 0.9s ease-in-out;
+}
+:is(.tab[aria-selected='true'], .tab:hover, .btn--mark:hover, .btn--mark:active) .live--card .mv {
+  animation: live-swipe 0.7s ease-in-out;
+}
+@keyframes live-fly {
+  45% { transform: translate(9px, -9px); opacity: 0; }
+  46% { transform: translate(-9px, 9px); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes live-land {
+  45% { transform: translate(-9px, 9px); opacity: 0; }
+  46% { transform: translate(9px, -9px); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes live-right {
+  50% { transform: translateX(3px); }
+}
+@keyframes live-left {
+  50% { transform: translateX(-3px); }
+}
+@keyframes live-nod {
+  30% { transform: translateY(1.6px); }
+  60% { transform: translateY(-0.8px); }
+}
+@keyframes live-drop {
+  0% { transform: translateY(-9px); opacity: 0; }
+  30% { opacity: 1; }
+  80% { transform: translateY(2px); opacity: 1; }
+  100% { transform: translateY(4px); opacity: 0; }
+}
+@keyframes live-dial {
+  40% { transform: rotate(140deg); }
+  70% { transform: rotate(-60deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes live-swipe {
+  0% { transform: translateX(-8px); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live * {
+    animation: none !important;
+  }
+}

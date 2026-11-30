@@ -79,7 +79,7 @@ import { errorText, FileDrop, useProgress, Working, type Picked } from './auth.t
 import { BalanceChart } from './chart.tsx';
 import { Scramble, Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
-import { CoinIcon, EarIcon, ScanIcon } from './icons.tsx';
+import { CoinIcon, EarIcon, LiveIcon, ScanIcon } from './icons.tsx';
 import { Peer } from './peer.tsx';
 import { Swap, SWAPPABLE } from './swap.tsx';
 import { loadHistory, paidAddresses, portfolioSeries, rememberPaid, seenAddresses, type History, type HistoryPoint } from './portfolio.ts';
@@ -2780,19 +2780,23 @@ function Pocket({
           </p>
         )}
         <div class="actions actions--two">
-          <button class="btn btn--accent" onClick={() => setView('send')}>
+          <button class="btn btn--accent btn--mark" onClick={() => setView('send')}>
+            <LiveIcon name="send" />
             {t.send}
           </button>
-          <button class="btn" onClick={() => setView('receive')}>
+          <button class="btn btn--mark" onClick={() => setView('receive')}>
+            <LiveIcon name="receive" />
             {t.receive}
           </button>
           {SWAPPABLE.length > 1 && (
-            <button class="btn" onClick={() => setView('swap')}>
+            <button class="btn btn--mark" onClick={() => setView('swap')}>
+              <LiveIcon name="swap" />
               {t.swap.action}
             </button>
           )}
           {!vault && (
-            <button class="btn" onClick={() => setView('contacts')}>
+            <button class="btn btn--mark" onClick={() => setView('contacts')}>
+              <LiveIcon name="contacts" />
               {t.book.open}
             </button>
           )}
@@ -3201,6 +3205,7 @@ export function Home({ t, wallet, onExit }: { t: Dict; wallet: Wallet; onExit: (
               window.scrollTo({ top: 0 });
             }}
           >
+            <LiveIcon name={item.id} />
             {item.label}
             {item.soon && <span class="tab-soon">{t.soon}</span>}
           </button>
