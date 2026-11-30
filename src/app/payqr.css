@@ -89,6 +89,67 @@ button.aline:focus-visible {
   padding-top: 8px;
   border-top: 1px dashed var(--line);
 }
+/* The tile with several small buttons under the address: "copy" and those beside it, even and divided by a dashed line. */
+.aline-wrap {
+  display: grid;
+  gap: 8px;
+}
+.aline--split {
+  padding: 0;
+  gap: 0;
+}
+.aline-body {
+  padding: 12px 12px 10px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.aline--split .aline-foot {
+  padding: 0;
+  margin: 0 12px;
+}
+.aline-acts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+}
+.aline-act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  border-left: 1px dashed var(--line);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.aline-act:first-child {
+  border-left: 0;
+}
+.aline-act:hover:not(:disabled),
+.aline-act:focus-visible,
+.aline-act[aria-pressed='true'] {
+  color: var(--fg);
+}
+.aline-act:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.aline--split:hover {
+  border-color: var(--line);
+}
+.aline--split:focus-within {
+  border-color: var(--fg);
+}
 
 /* The address as eight digits and a small picture. */
 .acode {

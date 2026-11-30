@@ -1,5 +1,6 @@
 import encodeQR from 'qr';
 import decodeQR from 'qr/decode.js';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { toChecksumAddress } from '../core/evm.ts';
@@ -167,7 +168,7 @@ function drawReveal(ctx: CanvasRenderingContext2D, size: number, grid: boolean[]
 }
 
 /** The address to receive on, with the way to copy it. */
-export function AddressLine({ t, address }: { t: Dict; address: string }) {
+export function AddressLine({ t, address, more, under }: { t: Dict; address: string; /** Further small buttons beside "copy", and what they show under the tile. */ more?: ComponentChildren; under?: ComponentChildren }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;
@@ -191,6 +192,32 @@ export function AddressLine({ t, address }: { t: Dict; address: string }) {
   );
   // The compared ends whole, the middle in fours: ten groups for an EVM address, two even rows.
   const chunks = [head, ...(middle.match(/.{1,4}/g) ?? []), tail];
+  if (more) {
+    // With other buttons beside "copy" the tile cannot be one button: the address copies at a press, and each button under it does its own.
+    return (
+      <div class="aline-wrap">
+        <div class={done ? 'aline aline--tile aline--split is-done' : 'aline aline--tile aline--split'}>
+          <button type="button" class="aline-body" onClick={copy} aria-label={t.copy}>
+            <code class="aline-chunks">
+              {chunks.map((c, i) => (
+                <span key={i} class={i === 0 || i === chunks.length - 1 ? 'on' : ''}>
+                  {c}
+                </span>
+              ))}
+            </code>
+          </button>
+          <div class="aline-foot aline-acts">
+            <button type="button" class="aline-act" onClick={copy}>
+              {icon}
+              {done ? t.copied : t.copy}
+            </button>
+            {more}
+          </div>
+        </div>
+        {under}
+      </div>
+    );
+  }
   return (
     <button type="button" class={done ? 'aline aline--tile is-done' : 'aline aline--tile'} onClick={copy}>
       <code class="aline-chunks">

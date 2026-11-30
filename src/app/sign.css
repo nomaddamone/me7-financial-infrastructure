@@ -87,22 +87,20 @@
   }
 }
 
-/* A tap: the sign winds up and is gone; coming back, it unwinds into place. */
+/* A tap: the sign fades out, and fades in when it comes back. It only fades: it does not turn or grow. */
 .sign-box--out {
-  animation: sign-out 0.46s cubic-bezier(0.6, 0, 0.9, 0.4) forwards;
+  animation: sign-out 0.15s ease-in forwards;
 }
 .sign-box--in {
-  animation: sign-in 0.5s cubic-bezier(0.1, 0.7, 0.3, 1) backwards;
+  animation: sign-in 0.2s ease-out backwards;
 }
 @keyframes sign-out {
   to {
-    transform: rotate(200deg) scale(0.12);
     opacity: 0;
   }
 }
 @keyframes sign-in {
   from {
-    transform: rotate(-160deg) scale(0.2);
     opacity: 0;
   }
 }

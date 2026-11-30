@@ -71,7 +71,7 @@ import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
 import { addressEnds, AssetPicker, ContactChecks, ContactList, ContactPic, ContactRows } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
-import { Hearer, heardNote, Whisper } from './whisper.tsx';
+import { Hearer, heardNote, WhisperedAddress } from './whisper.tsx';
 import { addressCode } from '../core/payqr.ts';
 import { CONTACT_NAME_MAX, loadContacts, markContactsChanged, saveContacts, syncContacts, withContact, type Contact } from './contacts.ts';
 import { ASSETS, BASE_L1_RESERVE, evmOf, feeAssetOf, type AssetDef } from './assets.ts';
@@ -626,10 +626,9 @@ function Receive({ t, wallet, prices, initial, onClose }: { t: Dict; wallet: Wal
           ) : (
             <BrandQr text={payText(current.id, current.address, ask)} reveal={current.address} />
           )}
-          <AddressLine t={t} address={current.address} />
+          {/* The changing address can also be said as sound to a sender standing by: the button for it stands beside "copy". */}
+          {current.id === 'usdc' ? <WhisperedAddress t={t} address={current.address} /> : <AddressLine t={t} address={current.address} />}
           <AddressCode t={t} address={current.address} note />
-          {/* The changing address can be said as sound to a sender standing by. */}
-          {current.id === 'usdc' && <Whisper t={t} address={current.address} />}
           {/* A name for the main address. It is offered beside USDC too, where people ask for something short to give out. */}
           {(current.id === 'evm' || current.id === 'usdc') && NET.base && NET.mode === 'mainnet' && (
             <span class="name-found">

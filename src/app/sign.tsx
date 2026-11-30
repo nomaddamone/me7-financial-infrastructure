@@ -55,12 +55,12 @@ export function Sign({ address, kind }: { address: string; kind: SignKind }) {
   );
 }
 
-const LEAVE_MS = 460;
+const LEAVE_MS = 150;
 
 /**
  * What the receive screen shows for an address: me7's sign, and at a tap an ordinary QR code, for a sender whose
- * wallet is not me7. The sign winds itself up and is gone, and the code gathers out of particles in its place; a tap
- * on the code brings the sign back. A code that carries more than the address (an amount asked for) is shown at
+ * wallet is not me7. The sign fades, and the code gathers out of particles in its place; a tap on the code brings
+ * the sign back. A code that carries more than the address (an amount asked for) is shown at
  * once: the sign carries the address alone.
  */
 export function SignOrQr({ t, address, kind, text }: { t: Dict; address: string; kind: SignKind; text: string }) {

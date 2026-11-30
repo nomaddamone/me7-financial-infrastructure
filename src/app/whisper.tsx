@@ -5,6 +5,7 @@ import { addressCode } from '../core/payqr.ts';
 import { BANDS, createWhisperListener, whisperSamples, WHISPER_SECONDS, type Band } from '../core/whisper.ts';
 import { Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
+import { AddressLine } from './payqr.tsx';
 
 /** How many times over an address is said, and how long a listener waits for one, in milliseconds. */
 const TIMES = 4;
@@ -101,10 +102,10 @@ function hearAddress(onFound: (address: string) => void, onFail: (why: 'denied' 
 }
 
 /**
- * Under an address shown for receiving: say it as sound, for a sender whose device is listening. Quietly first, in a
- * band most people do not hear; aloud when that did not get through. No microphone is used here.
+ * An address shown for receiving, with a button beside "copy" that says it as sound, for a sender whose device is
+ * listening: quietly, in a band most people do not hear. No microphone is used here.
  */
-export function Whisper({ t, address }: { t: Dict; address: string }) {
+export function WhisperedAddress({ t, address }: { t: Dict; address: string }) {
   const w = t.whisper;
   const [band, setBand] = useState<Band | null>(null);
   // How the last saying ended: said to the end, or cut short by the user. Null before the first.
@@ -151,40 +152,46 @@ export function Whisper({ t, address }: { t: Dict; address: string }) {
   const total = WHISPER_SECONDS * TIMES * 1000;
   const left = Math.max(0, until.current - now);
 
-  return (
-    <div class="whisper">
-      <div class="row">
-        {band ? (
-          <button type="button" class="btn" onClick={cut}>
-            {w.stop}
-          </button>
-        ) : (
-          <button type="button" class="btn" onClick={() => say('quiet')}>
-            {w.say}
-          </button>
-        )}
-        {(last || band) && (
-          <button type="button" class="btn" disabled={band === 'loud'} onClick={() => say('loud')}>
-            {w.louder}
-          </button>
-        )}
-      </div>
-      {band && (
-        <>
-          <progress class="whisper-bar" max={total} value={total - left} />
-          <p class="note" role="status">
-            <Spinner /> {(band === 'loud' ? w.sayingLoud : w.saying).replace('{n}', String(Math.ceil(left / 1000)))}
-          </p>
-        </>
-      )}
-      {!band && last && (
-        <p class="note" role="status">
-          {last === 'said' ? w.said : w.cut} {w.sayHint}
-        </p>
-      )}
-      {fault && <p class="alert">{w.noSound}</p>}
-    </div>
+  const waves = (
+    <svg class="aline-icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M5.2 6.2v3.6M8 4.2v7.6M10.8 6.2v3.6M2.6 7.4v1.2M13.4 7.4v1.2" />
+    </svg>
   );
+  const buttons = (
+    <>
+      {band ? (
+        <button type="button" class="aline-act" aria-pressed="true" onClick={cut}>
+          {waves}
+          {w.stop}
+        </button>
+      ) : (
+        <button type="button" class="aline-act" onClick={() => say('quiet')}>
+          {waves}
+          {w.say}
+        </button>
+      )}
+    </>
+  );
+  const under =
+    band || last || fault ? (
+      <div class="whisper">
+        {band && (
+          <>
+            <progress class="whisper-bar" max={total} value={total - left} />
+            <p class="note" role="status">
+              <Spinner /> {w.saying.replace('{n}', String(Math.ceil(left / 1000)))}
+            </p>
+          </>
+        )}
+        {!band && last && (
+          <p class="note" role="status">
+            {last === 'said' ? w.said : w.cut} {w.sayHint}
+          </p>
+        )}
+        {fault && <p class="alert">{w.noSound}</p>}
+      </div>
+    ) : null;
+  return <AddressLine t={t} address={address} more={buttons} under={under} />;
 }
 
 /**
