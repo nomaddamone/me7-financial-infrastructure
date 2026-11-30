@@ -14,3 +14,21 @@ export function p2wpkhAddress(publicKey: Uint8Array, network: BitcoinNetwork): s
   const words = [0, ...bech32.toWords(program)];
   return bech32.encode(HRP[network], words);
 }
+
+/** The twenty bytes inside a native SegWit address (P2WPKH, bc1q…), or null for any other kind of address or another network's. */
+export function p2wpkhProgram(address: string, network: BitcoinNetwork): Uint8Array | null {
+  try {
+    const { prefix, words } = bech32.decode(address as `${string}1${string}`);
+    if (prefix !== HRP[network] || words[0] !== 0) return null;
+    const program = bech32.fromWords(words.slice(1));
+    return program.length === 20 ? Uint8Array.from(program) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The native SegWit address that holds these twenty bytes. */
+export function p2wpkhFromProgram(program: Uint8Array, network: BitcoinNetwork): string {
+  if (program.length !== 20) throw new Error('p2wpkhFromProgram: expected twenty bytes');
+  return bech32.encode(HRP[network], [0, ...bech32.toWords(program)]);
+}

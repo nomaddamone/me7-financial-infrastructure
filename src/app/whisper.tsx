@@ -1,8 +1,7 @@
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { toChecksumAddress } from '../core/evm.ts';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { addressCode } from '../core/payqr.ts';
-import { BANDS, createWhisperListener, whisperSamples, WHISPER_SECONDS, type Band } from '../core/whisper.ts';
+import { BANDS, createWhisperListener, whisperAddress, whisperBytes, whisperSamples, WHISPER_SECONDS, type Band, type WhisperKind } from '../core/whisper.ts';
+import { NET } from '../net/endpoints.ts';
 import { Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
 import { AddressLine } from './payqr.tsx';
@@ -11,17 +10,23 @@ import { AddressLine } from './payqr.tsx';
 const TIMES = 4;
 const WAIT = 25_000;
 
+/** An address heard: what it is and how its network writes it. */
+export interface Heard {
+  kind: WhisperKind;
+  address: string;
+}
+
 type AudioMaker = typeof AudioContext;
 const audioMaker = (): AudioMaker | undefined => window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioMaker }).webkitAudioContext;
 
 /** Say an address through the speaker. Returns what silences it; `onEnd` is called once, when it is over either way. */
-function sayAddress(address: string, band: Band, onEnd: () => void): () => void {
+function sayAddress(address: Uint8Array, kind: WhisperKind, band: Band, onEnd: () => void): () => void {
   const Maker = audioMaker();
   if (!Maker) throw new Error('no sound');
   const ctx = new Maker();
   // A device whose sound cannot carry the quiet band says it aloud: a tone it cannot make would come out as another.
   const fits = BANDS[band] + 2_000 < ctx.sampleRate / 2;
-  const samples = whisperSamples(hexToBytes(address.replace(/^0x/i, '')), fits ? band : 'loud', ctx.sampleRate, TIMES);
+  const samples = whisperSamples(address, fits ? band : 'loud', ctx.sampleRate, TIMES, kind);
   const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
   buffer.getChannelData(0).set(samples);
   const source = ctx.createBufferSource();
@@ -50,7 +55,7 @@ function sayAddress(address: string, band: Band, onEnd: () => void): () => void 
  * the moment an address is heard, the wait runs out, or the returned function is called. Nothing heard is kept or
  * sent anywhere: the sound is looked at in this page and dropped.
  */
-function hearAddress(onFound: (address: string) => void, onFail: (why: 'denied' | 'nothing') => void): () => void {
+function hearAddress(onFound: (heard: Heard) => void, onFail: (why: 'denied' | 'nothing') => void): () => void {
   let over = false;
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
@@ -84,7 +89,7 @@ function hearAddress(onFound: (address: string) => void, onFail: (why: 'denied' 
         const found = listener.push(e.inputBuffer.getChannelData(0));
         if (!found) return;
         stop();
-        onFound(toChecksumAddress(bytesToHex(found)));
+        onFound({ kind: found.kind, address: whisperAddress(found, NET.btc.network) });
       };
       source.connect(tap);
       tap.connect(mute);
@@ -105,7 +110,9 @@ function hearAddress(onFound: (address: string) => void, onFail: (why: 'denied' 
  * An address shown for receiving, with a button beside "copy" that says it as sound, for a sender whose device is
  * listening: quietly, in a band most people do not hear. No microphone is used here.
  */
-export function WhisperedAddress({ t, address }: { t: Dict; address: string }) {
+export function WhisperedAddress({ t, address, kind }: { t: Dict; address: string; kind: WhisperKind }) {
+  // What is said is the twenty bytes inside the address. An address that does not come down to them is shown without the button.
+  const bytes = useMemo(() => whisperBytes(kind, address, NET.btc.network), [kind, address]);
   const w = t.whisper;
   const [band, setBand] = useState<Band | null>(null);
   // How the last saying ended: said to the end, or cut short by the user. Null before the first.
@@ -131,7 +138,8 @@ export function WhisperedAddress({ t, address }: { t: Dict; address: string }) {
     setFault(false);
     try {
       cutting.current = false;
-      const end = sayAddress(address, next, () => {
+      if (!bytes) throw new Error('not twenty bytes');
+      const end = sayAddress(bytes, kind, next, () => {
         if (silence.current !== end) return;
         silence.current = null;
         setBand(null);
@@ -191,6 +199,7 @@ export function WhisperedAddress({ t, address }: { t: Dict; address: string }) {
         {fault && <p class="alert">{w.noSound}</p>}
       </div>
     ) : null;
+  if (!bytes) return <AddressLine t={t} address={address} />;
   return <AddressLine t={t} address={address} more={buttons} under={under} />;
 }
 
@@ -198,16 +207,16 @@ export function WhisperedAddress({ t, address }: { t: Dict; address: string }) {
  * The sender's side: the microphone listens until an address is heard. What is heard goes into the send form with
  * its code, to be compared with the receiver's screen and confirmed like anything typed.
  */
-export function Hearer({ t, onResult, onClose }: { t: Dict; onResult: (address: string) => void; onClose: () => void }) {
+export function Hearer({ t, onResult, onClose }: { t: Dict; onResult: (heard: Heard) => void; onClose: () => void }) {
   const w = t.whisper;
   const [state, setState] = useState<'listening' | 'denied' | 'nothing'>('listening');
   const [round, setRound] = useState(0);
   useEffect(() => {
     setState('listening');
     return hearAddress(
-      (address) => {
+      (heard) => {
         navigator.vibrate?.(40);
-        onResult(address);
+        onResult(heard);
       },
       (why) => setState(why),
     );

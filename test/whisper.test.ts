@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWhisperListener, whisperSamples, whisperTones, WHISPER_SECONDS, type Band } from '../src/core/whisper.ts';
+import { createWhisperListener, whisperAddress, whisperBytes, whisperSamples, whisperTones, WHISPER_KINDS, WHISPER_SECONDS, type Band } from '../src/core/whisper.ts';
 
 const ADDRESS = Uint8Array.from({ length: 20 }, (_, i) => (i * 37 + 11) & 255);
 const ZEROS = new Uint8Array(20);
@@ -22,7 +22,7 @@ function hear(sound: Float32Array, rate: number, { lead = 0.37, gain = 1, hiss =
   const listener = createWhisperListener(rate);
   for (let at = 0; at < all.length; at += 4096) {
     const found = listener.push(all.subarray(at, at + 4096));
-    if (found) return found;
+    if (found) return found.address;
   }
   return null;
 }
@@ -75,6 +75,31 @@ describe('an address said as sound', () => {
     const symbol = Math.round(0.064 * rate);
     sound.set(other.subarray((4 + 2 + 18) * symbol, (4 + 2 + 20) * symbol), (4 + 2 + 18) * symbol);
     expect(hear(sound, rate)).toBeNull();
+  });
+
+  it('says what the address is, and writes each kind back as its network writes it', () => {
+    const rate = 48_000;
+    for (const kind of WHISPER_KINDS) {
+      const listener = createWhisperListener(rate);
+      const sound = whisperSamples(ADDRESS, 'quiet', rate, 1, kind);
+      const all = new Float32Array(sound.length + rate / 2);
+      all.set(sound, 4000);
+      let heard = null;
+      for (let at = 0; at < all.length && !heard; at += 4096) heard = listener.push(all.subarray(at, at + 4096));
+      expect(heard, kind).toEqual({ kind, address: ADDRESS });
+    }
+    const written = { 'usdc-base': '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', evm: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', tron: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', btc: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' } as const;
+    for (const kind of WHISPER_KINDS) {
+      const bytes = whisperBytes(kind, written[kind], 'mainnet');
+      expect(bytes, kind).toHaveLength(20);
+      expect(whisperAddress({ kind, address: bytes as Uint8Array }, 'mainnet')).toBe(written[kind]);
+    }
+    // An address of another kind, of another network, or one that is not twenty bytes inside is not said at all.
+    expect(whisperBytes('evm', written.tron, 'mainnet')).toBeNull();
+    expect(whisperBytes('tron', written.evm, 'mainnet')).toBeNull();
+    expect(whisperBytes('btc', written.btc, 'testnet')).toBeNull();
+    expect(whisperBytes('btc', 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr', 'mainnet')).toBeNull();
+    expect(whisperBytes('btc', '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', 'mainnet')).toBeNull();
   });
 
   it('listens on the loud band alone when the sound cannot carry the quiet one', () => {

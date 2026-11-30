@@ -1,3 +1,9 @@
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { p2wpkhFromProgram, p2wpkhProgram } from './bitcoin.ts';
+import { isValidEvmAddress, toChecksumAddress } from './evm.ts';
+import type { BitcoinNetwork } from './hd.ts';
+import { decodeTronAddress, tronAddressFromBytes } from './tron.ts';
+
 /**
  * An address said aloud: twenty bytes carried from one device to another as sound.
  *
@@ -27,8 +33,13 @@ export const BANDS = { quiet: 17_250, loud: 4_000 } as const;
 export type Band = keyof typeof BANDS;
 const TONES = 18;
 const OPENING = [16, 17, 16, 17] as const;
-/** What is said: an address of twenty bytes. */
-const KIND_ADDRESS = 1;
+/**
+ * What the twenty bytes said are: an address for USDC on Base (the first there was, and what an older listener
+ * takes any message for), a plain Ethereum-style address, a Tron address or a native SegWit Bitcoin address. The
+ * kind is said first and is under the check sum with the rest; a listener that does not know a kind drops the message.
+ */
+export const WHISPER_KINDS = ['usdc-base', 'evm', 'tron', 'btc'] as const;
+export type WhisperKind = (typeof WHISPER_KINDS)[number];
 const BODY = 1 + 20 + 4;
 const FRAME = OPENING.length + BODY * 2;
 /** Silence between two sayings, in tones. */
@@ -53,10 +64,10 @@ function crc32(bytes: Uint8Array): number {
 const shift = (place: number) => (place * 7 + 3) & 15;
 
 /** The tones of one saying of an address, by their numbers in the band. */
-export function whisperTones(address: Uint8Array): number[] {
+export function whisperTones(address: Uint8Array, kind: WhisperKind = 'usdc-base'): number[] {
   if (address.length !== 20) throw new Error('an address is twenty bytes');
   const body = new Uint8Array(BODY);
-  body[0] = KIND_ADDRESS;
+  body[0] = WHISPER_KINDS.indexOf(kind) + 1;
   body.set(address, 1);
   const sum = crc32(body.subarray(0, 21));
   for (let i = 0; i < 4; i++) body[21 + i] = (sum >>> (24 - 8 * i)) & 255;
@@ -65,22 +76,29 @@ export function whisperTones(address: Uint8Array): number[] {
   return tones;
 }
 
+/** What was heard: the twenty bytes and what they are. */
+export interface Whispered {
+  kind: WhisperKind;
+  address: Uint8Array;
+}
+
 /** The address a run of sixteen-way choices spells, or null when the check sum says it was heard wrong. */
-function readBody(choices: ArrayLike<number>): Uint8Array | null {
+function readBody(choices: ArrayLike<number>): Whispered | null {
   const body = new Uint8Array(BODY);
   for (let i = 0; i < BODY; i++) body[i] = ((((choices[2 * i] as number) ^ shift(2 * i)) & 15) << 4) | (((choices[2 * i + 1] as number) ^ shift(2 * i + 1)) & 15);
-  if (body[0] !== KIND_ADDRESS) return null;
+  const kind = WHISPER_KINDS[(body[0] as number) - 1];
+  if (!kind) return null;
   const sum = crc32(body.subarray(0, 21));
   for (let i = 0; i < 4; i++) if (body[21 + i] !== ((sum >>> (24 - 8 * i)) & 255)) return null;
-  return body.slice(1, 21);
+  return { kind, address: body.slice(1, 21) };
 }
 
 /**
  * The sound of an address said `times` over, as samples between -1 and 1. Each tone swells and fades over a
  * few milliseconds: a tone cut off sharp clicks, and a click is heard even when the tone is not.
  */
-export function whisperSamples(address: Uint8Array, band: Band, sampleRate: number, times: number): Float32Array {
-  const tones = whisperTones(address);
+export function whisperSamples(address: Uint8Array, band: Band, sampleRate: number, times: number, kind: WhisperKind = 'usdc-base'): Float32Array {
+  const tones = whisperTones(address, kind);
   const at = (symbol: number) => Math.round(symbol * SYMBOL * sampleRate);
   const out = new Float32Array(at(PERIOD * times));
   const edge = Math.round(0.006 * sampleRate);
@@ -103,7 +121,7 @@ export function whisperSamples(address: Uint8Array, band: Band, sampleRate: numb
  * A listener: sound is pushed into it as it comes, and it answers with the address once one is heard whole.
  * It listens on both bands at once, on whichever of them the sound's sample rate can carry.
  */
-export function createWhisperListener(sampleRate: number): { push(samples: Float32Array): Uint8Array | null } {
+export function createWhisperListener(sampleRate: number): { push(samples: Float32Array): Whispered | null } {
   const bands = (Object.keys(BANDS) as Band[]).filter((b) => BANDS[b] + TONES * STEP < sampleRate / 2 - 500);
   const turns = bands.map((b) => Array.from({ length: TONES }, (_, tone) => 2 * Math.cos((2 * Math.PI * (BANDS[b] + tone * STEP)) / sampleRate)));
   const window = Math.round(HEARD * sampleRate);
@@ -138,7 +156,7 @@ export function createWhisperListener(sampleRate: number): { push(samples: Float
   }
 
   /** Whether a saying ends at this look on this band; if so, what it spells. */
-  function read(end: number, b: number): Uint8Array | null {
+  function read(end: number, b: number): Whispered | null {
     const start = end - span;
     const look = (symbol: number) => looks.get(start + symbol * HOPS);
     for (let i = 0; i < OPENING.length; i++) {
@@ -161,7 +179,7 @@ export function createWhisperListener(sampleRate: number): { push(samples: Float
       for (let tone = 0; tone < 16; tone++) all += at[b * TONES + tone] as number;
       for (let tone = 0; tone < 16; tone++) heard[i * 16 + tone] = all > 0 ? (at[b * TONES + tone] as number) / all : 0;
     }
-    const spell = (h: Float32Array): Uint8Array | null => {
+    const spell = (h: Float32Array): Whispered | null => {
       const choices = new Uint8Array(symbols);
       for (let i = 0; i < symbols; i++) {
         let best = 0;
@@ -191,7 +209,7 @@ export function createWhisperListener(sampleRate: number): { push(samples: Float
       joined.set(kept);
       joined.set(samples, kept.length);
       kept = joined;
-      let found: Uint8Array | null = null;
+      let found: Whispered | null = null;
       while (!found && hopAt(hop) + window <= keptFrom + kept.length) {
         looks.set(hop, loudness(hopAt(hop) - keptFrom));
         looks.delete(hop - span - 1);
@@ -206,4 +224,25 @@ export function createWhisperListener(sampleRate: number): { push(samples: Float
       return found;
     },
   };
+}
+
+/**
+ * The twenty bytes of an address as it is written, for saying it; null when the address is not of this kind or does
+ * not come down to twenty bytes (a Bitcoin address other than native SegWit).
+ */
+export function whisperBytes(kind: WhisperKind, address: string, bitcoin: BitcoinNetwork): Uint8Array | null {
+  try {
+    if (kind === 'tron') return decodeTronAddress(address).slice(1);
+    if (kind === 'btc') return p2wpkhProgram(address, bitcoin);
+    return isValidEvmAddress(address) ? hexToBytes(address.replace(/^0x/i, '')) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An address heard, written as its network writes it. */
+export function whisperAddress(heard: Whispered, bitcoin: BitcoinNetwork): string {
+  if (heard.kind === 'tron') return tronAddressFromBytes(Uint8Array.from([0x41, ...heard.address]));
+  if (heard.kind === 'btc') return p2wpkhFromProgram(heard.address, bitcoin);
+  return toChecksumAddress(bytesToHex(heard.address));
 }

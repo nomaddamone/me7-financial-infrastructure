@@ -71,7 +71,7 @@ import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
 import { addressEnds, AssetPicker, ContactChecks, ContactList, ContactPic, ContactRows } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
-import { Hearer, heardNote, WhisperedAddress } from './whisper.tsx';
+import { Hearer, heardNote, WhisperedAddress, type Heard } from './whisper.tsx';
 import { addressCode } from '../core/payqr.ts';
 import { CONTACT_NAME_MAX, loadContacts, markContactsChanged, saveContacts, syncContacts, withContact, type Contact } from './contacts.ts';
 import { ASSETS, BASE_L1_RESERVE, evmOf, feeAssetOf, type AssetDef } from './assets.ts';
@@ -626,8 +626,8 @@ function Receive({ t, wallet, prices, initial, onClose }: { t: Dict; wallet: Wal
           ) : (
             <BrandQr text={payText(current.id, current.address, ask)} reveal={current.address} />
           )}
-          {/* The changing address can also be said as sound to a sender standing by: the button for it stands beside "copy". */}
-          {current.id === 'usdc' ? <WhisperedAddress t={t} address={current.address} /> : <AddressLine t={t} address={current.address} />}
+          {/* An address can also be said as sound to a sender standing by: the button for it stands beside "copy". */}
+          <WhisperedAddress t={t} address={current.address} kind={current.id === 'usdc' ? 'usdc-base' : current.id} />
           <AddressCode t={t} address={current.address} note />
           {/* A name for the main address. It is offered beside USDC too, where people ask for something short to give out. */}
           {(current.id === 'evm' || current.id === 'usdc') && NET.base && NET.mode === 'mainnet' && (
@@ -1175,10 +1175,10 @@ function Send({
     setScanned(says.replace('{coin}', `${next.ticker} ${next.net}`));
   };
   if (scanning) return <Scanner t={t} onResult={applyScan} onClose={() => setScanning(false)} />;
-  // An address heard as sound is a changing address for USDC on Base: it fills the form as a scanned code would, and its code is shown to be compared.
-  const applyHeard = (address: string) => {
+  // An address heard as sound says which network it is of, and for USDC on Base which coin: it fills the form as a scanned code would, and its code is shown to be compared.
+  const applyHeard = ({ kind, address }: Heard) => {
     setHearing(false);
-    applyScan({ network: 'evm', address, asset: 'usdc-base' });
+    applyScan(kind === 'usdc-base' ? { network: 'evm', address, asset: 'usdc-base' } : { network: kind === 'evm' ? 'evm' : kind, address });
     setScanned(heardNote(t, address));
   };
   if (hearing) return <Hearer t={t} onResult={applyHeard} onClose={() => setHearing(false)} />;

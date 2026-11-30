@@ -35,7 +35,7 @@ function hear(sound: Float32Array): boolean {
   all.set(sound, Math.round(0.21 * RATE));
   for (let at = 0; at < all.length; at += 4096) {
     const found = listener.push(all.subarray(at, at + 4096));
-    if (found) return found.every((b, i) => b === ADDRESS[i]);
+    if (found) return found.address.every((b, i) => b === ADDRESS[i]);
   }
   return false;
 }
