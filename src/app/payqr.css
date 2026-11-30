@@ -188,12 +188,35 @@ button.aline:focus-visible {
   grid-template-columns: 1fr auto;
   gap: 8px;
 }
-/* Two buttons: they share a row of their own under the field. */
+/* Two small buttons beside the field. */
 .field-row--two {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr auto auto;
 }
-.field-row--two > .input {
-  grid-column: 1 / -1;
+/* A small square button that carries a mark and no word: the scanner, the ear. */
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  padding: 0;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s, color 0.12s;
+}
+.icon-btn:hover,
+.icon-btn:focus-visible {
+  border-color: var(--fg);
+}
+.icon-btn:active {
+  background: var(--fg);
+  color: var(--bg);
+}
+.icon-btn .mark {
+  display: block;
+  width: 22px;
+  height: 22px;
 }
 .whisper {
   display: grid;

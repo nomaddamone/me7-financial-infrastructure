@@ -16,6 +16,7 @@ import { SentFilm, WorkingFilm } from './hold.tsx';
 import { Spinner } from './fx.tsx';
 import { Hold } from './hold.tsx';
 import { announcePlan, relayErrorText, sendPlan } from './home.tsx';
+import { ScanIcon } from './icons.tsx';
 import type { Dict } from './i18n.ts';
 import { Scanner } from './payqr.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
@@ -529,8 +530,8 @@ export function CrossPay({
         </span>
         <span class="field-row">
           <input class="input" type="text" autocapitalize="none" autocorrect="off" spellcheck={false} value={to} onInput={(e) => (setTo(e.currentTarget.value), setScanned(''))} />
-          <button type="button" class="btn" onClick={() => setScanning(true)}>
-            {t.pay.scan}
+          <button type="button" class="icon-btn" aria-label={t.pay.scan} title={t.pay.scan} onClick={() => setScanning(true)}>
+            <ScanIcon />
           </button>
         </span>
         {scanned && <span class="dim">{scanned}</span>}

@@ -79,7 +79,7 @@ import { errorText, FileDrop, useProgress, Working, type Picked } from './auth.t
 import { BalanceChart } from './chart.tsx';
 import { Scramble, Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
-import { CoinIcon } from './icons.tsx';
+import { CoinIcon, EarIcon, ScanIcon } from './icons.tsx';
 import { Peer } from './peer.tsx';
 import { Swap, SWAPPABLE } from './swap.tsx';
 import { loadHistory, paidAddresses, portfolioSeries, rememberPaid, seenAddresses, type History, type HistoryPoint } from './portfolio.ts';
@@ -1421,12 +1421,12 @@ function Send({
             value={to}
             onInput={(e) => (setTo(e.currentTarget.value), setScanned(''))}
           />
-          <button type="button" class="btn" onClick={() => setScanning(true)}>
-            {t.pay.scan}
+          <button type="button" class="icon-btn" aria-label={t.pay.scan} title={t.pay.scan} onClick={() => setScanning(true)}>
+            <ScanIcon />
           </button>
           {NET.base && (
-            <button type="button" class="btn" onClick={() => setHearing(true)}>
-              {t.whisper.listen}
+            <button type="button" class="icon-btn" aria-label={t.whisper.listen} title={t.whisper.listen} onClick={() => setHearing(true)}>
+              <EarIcon />
             </button>
           )}
         </span>

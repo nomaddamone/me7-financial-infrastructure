@@ -63,3 +63,28 @@ export function CoinIcon({ ticker }: { ticker: string }) {
     </span>
   );
 }
+
+/** The marks on the two small buttons beside an address field, in the same line style as the coins. */
+const mark = (children: ComponentChildren) => (
+  <svg class="mark" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {children}
+  </svg>
+);
+
+/** A scanner: the four corners of a frame and the line that reads. */
+export const ScanIcon = () =>
+  mark(
+    <>
+      <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M14 4h2.5A1.5 1.5 0 0 1 18 5.5V8M18 14v2.5a1.5 1.5 0 0 1-1.5 1.5H14M8 18H5.5A1.5 1.5 0 0 1 4 16.5V14" />
+      <path d="M7 11h8" />
+    </>,
+  );
+
+/** An ear: listening for an address said as sound. */
+export const EarIcon = () =>
+  mark(
+    <>
+      <path d="M6.6 9.4a4.6 4.6 0 0 1 9.2 0c0 2.9-2.4 3.4-2.9 5.6-.3 1.6-1.3 3-3 3-1.4 0-2.4-.9-2.7-2.3" />
+      <path d="M9.4 9.6a1.9 1.9 0 0 1 3.8 0c0 1.1-1 1.5-1.5 2.3" />
+    </>,
+  );
