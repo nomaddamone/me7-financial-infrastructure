@@ -65,6 +65,7 @@ export {
   type OpenedKey,
   type SplitAuth,
   type View,
+  watchDigest,
 } from './split.ts';
 export { decodeUint256, erc20BalanceOfData, erc20TransferData } from './erc20.ts';
 export {

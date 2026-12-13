@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cardWordsProof, normalizeCardWords, splitAuth, wipe } from '../core/index.ts';
-import { lookPass, makePass, passLink, PassError, updatePass } from '../net/pass.ts';
-import { lookSplit, makeSplit, recardSplit, SplitError } from '../net/split.ts';
+import { lookPass, makePass, passLink, PassError } from '../net/pass.ts';
+import { lookSplit, makeSplit, recardSplit, SplitError, watchSplit } from '../net/split.ts';
 import { Working, useProgress } from './auth.tsx';
 import type { Dict, Lang } from './i18n.ts';
 import { useOwnName } from './ownname.ts';
-import { keepPass, loadPass, passAddresses, passAsk, type KeptPass } from './passcard.ts';
+import { NET } from '../net/endpoints.ts';
+import { keepPass, loadPass, passAddresses, passAsk } from './passcard.ts';
 import { Sample } from './passcard.tsx';
 import type { Wallet } from './wallet.ts';
 
@@ -17,6 +18,37 @@ import type { Wallet } from './wallet.ts';
 interface Card {
   serial: string;
   token: string;
+}
+
+/**
+ * The secret of a card that confirms is not kept in the browser. Whoever holds it can fetch the card from the
+ * service as a phone does, and the card carries the link that confirms: with the key file, the password and
+ * this browser's storage, the card itself would not be needed. So the secret lives in the page only while the
+ * card is being made and tied to the key, and what the card watches is changed by a request the wallet signs.
+ * All the browser remembers is the choice itself.
+ */
+const watchKey = (wallet: { evm: string }) => `me7.splitwatch.${NET.mode}.${wallet.evm.toLowerCase()}`;
+const watchesAll = (wallet: { evm: string }): boolean => {
+  try {
+    return localStorage.getItem(watchKey(wallet)) === 'all';
+  } catch {
+    return false;
+  }
+};
+const keepWatch = (wallet: { evm: string }, all: boolean): void => {
+  try {
+    if (all) localStorage.setItem(watchKey(wallet), 'all');
+    else localStorage.removeItem(watchKey(wallet));
+  } catch {
+    /* the choice is remembered for this page only */
+  }
+};
+/** A wallet whose key is in two halves is opened: a card's secret an earlier version left in this browser is wiped. */
+export function dropCardSecret(wallet: { evm: string }): void {
+  const old = loadPass(wallet);
+  if (!old) return;
+  if (old.all) keepWatch(wallet, true);
+  keepPass(wallet, null);
 }
 
 /**
@@ -54,8 +86,7 @@ export function CardIssue({ t, wallet, onCard }: { t: Dict; wallet: Wallet; onCa
     try {
       const addresses = [wallet.evm.toLowerCase()];
       const made = await makePass(passAsk(wallet, addresses, null, lang));
-      // Kept on this device as any card is, so that the card's own screen knows it.
-      keepPass(wallet, { serial: made.serial, token: made.token, all: false, addresses });
+      // Not kept on this device, unlike an ordinary card: see dropCardSecret.
       setCard(made);
       location.assign(passLink(made.serial, made.ticket));
     } catch (e) {
@@ -164,8 +195,7 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
   const s = t.split;
   const p = t.pass;
   const name = useOwnName(wallet.evm);
-  // The card as this browser knows it: only the browser that made it can change what it watches.
-  const [kept, setKept] = useState<KeptPass | null>(() => loadPass(wallet));
+  const [all, setAll] = useState(() => (dropCardSecret(wallet), watchesAll(wallet)));
   const [count, setCount] = useState<number | null>(null);
   const [watchSaid, setWatchSaid] = useState('');
   const [watching, setWatching] = useState(false);
@@ -176,20 +206,21 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
     return () => void (live = false);
   }, [wallet]);
 
-  async function watch(all: boolean) {
-    if (!kept || kept.all === all || watching) return;
+  async function watch(next: boolean) {
+    if (!wallet.split || next === all || watching) return;
     setWatching(true);
     setWatchSaid('');
+    const auth = splitAuth(wallet.split.half);
     try {
-      const addresses = all ? await passAddresses(wallet) : [wallet.evm.toLowerCase()];
-      await updatePass(kept.serial, kept.token, passAsk(wallet, addresses, name, p.lang));
-      const next = { ...kept, all, addresses };
-      keepPass(wallet, next);
-      setKept(next);
+      const addresses = next ? await passAddresses(wallet) : [wallet.evm.toLowerCase()];
+      await watchSplit(auth, passAsk(wallet, addresses, name, p.lang));
+      keepWatch(wallet, next);
+      setAll(next);
       setWatchSaid(s.watchSaved);
     } catch (e) {
-      setWatchSaid(e instanceof PassError && e.fault === 'limit' ? p.limit : p.down);
+      setWatchSaid(faultText(t, e));
     } finally {
+      wipe(auth.key);
       setWatching(false);
     }
   }
@@ -228,7 +259,9 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
     try {
       await recardSplit(auth, card, await cardWordsProof(words, auth.id, { onProgress }));
       setText('');
-      setKept(loadPass(wallet));
+      // A new card watches the main address alone.
+      keepWatch(wallet, false);
+      setAll(false);
       setStep('done');
       look();
     } catch (e) {
@@ -249,27 +282,21 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
           <Sample t={t} receive={name ?? wallet.evm} address={wallet.evm} />
           <p class="pass-trust">{p.trust}</p>
           <h3 class="title">{s.watchTitle}</h3>
-          {kept ? (
-            <>
-              <div class="seg seg--two" role="tablist">
-                <button class="seg-item" role="tab" aria-selected={!kept.all} disabled={watching} onClick={() => void watch(false)}>
+          <div class="seg seg--two" role="tablist">
+                <button class="seg-item" role="tab" aria-selected={!all} disabled={watching} onClick={() => void watch(false)}>
                   {p.onlyMain}
                   <span class="seg-net">{p.onlyMainSub}</span>
                 </button>
-                <button class="seg-item" role="tab" aria-selected={kept.all} disabled={watching} onClick={() => void watch(true)}>
+                <button class="seg-item" role="tab" aria-selected={all} disabled={watching} onClick={() => void watch(true)}>
                   {p.all}
                   <span class="seg-net">{count === null ? p.allSub : p.allCount.replace('{n}', String(count))}</span>
                 </button>
               </div>
-              <p class="note">{kept.all ? p.allNote : p.onlyMainNote}</p>
-              {watchSaid && (
-                <p class="note" role="status">
-                  {watchSaid}
-                </p>
-              )}
-            </>
-          ) : (
-            <p class="note">{s.watchElsewhere}</p>
+          <p class="note">{all ? p.allNote : p.onlyMainNote}</p>
+          {watchSaid && (
+            <p class="note" role="status">
+              {watchSaid}
+            </p>
           )}
           <h3 class="title">{s.confirmsTitle}</h3>
           <p class="note" role="status">

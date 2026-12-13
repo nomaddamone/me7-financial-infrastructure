@@ -307,6 +307,13 @@ function splitDigest(action: string, id: string, at: number, fields: readonly st
   return sha256(utf8ToBytes(`me7 split 1\n${action}\n${id}\n${at}\n${fields.join('\n')}`));
 }
 
+/**
+ * What a wallet signs when it changes what its confirming card watches: one short line standing for the whole
+ * list, since a signed field is short. The service works the same line out from what it was sent.
+ */
+export const watchDigest = (a: { addresses: readonly string[]; main: string; name?: string; lang: string; zone: number }): string =>
+  bytesToHex(sha256(utf8ToBytes(`me7 watch 1\n${a.addresses.map((x) => x.toLowerCase()).join(',')}\n${a.main.toLowerCase()}\n${a.name ?? ''}\n${a.lang}\n${a.zone}`)));
+
 export function signSplit(auth: SplitAuth, action: string, at: number, fields: readonly string[]): string {
   return bytesToHex(secp256k1.sign(splitDigest(action, auth.id, at, fields), auth.key, { prehash: false }));
 }

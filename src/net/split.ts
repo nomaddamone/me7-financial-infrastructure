@@ -1,4 +1,5 @@
-import { signSplit, type SplitAuth } from '../core/split.ts';
+import { signSplit, watchDigest, type SplitAuth } from '../core/split.ts';
+import type { PassAsk } from './pass.ts';
 import { GASLESS } from './endpoints.ts';
 
 /**
@@ -62,6 +63,13 @@ export async function lookSplit(auth: SplitAuth): Promise<{ phones: number; shut
   const a = await signed(auth, 'look');
   if (typeof a.phones !== 'number' || typeof a.shut !== 'number') throw new SplitError('down');
   return { phones: a.phones, shut: a.shut };
+}
+
+/** Change which addresses the confirming card watches. */
+export async function watchSplit(auth: SplitAuth, ask: PassAsk): Promise<void> {
+  const at = moment();
+  const digest = watchDigest(ask);
+  await post('/watch', { id: auth.id, at, publicKey: auth.publicKey, ...ask, digest, sig: signSplit(auth, 'watch', at, [digest]) });
 }
 
 export interface Asked {

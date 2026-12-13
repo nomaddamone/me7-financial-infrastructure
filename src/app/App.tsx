@@ -3,6 +3,7 @@ import { wipe } from '../core/index.ts';
 import { readPayAskHash } from '../core/payrequest.ts';
 import { PayPage } from './paypage.tsx';
 import { ConfirmHost, ConfirmPage, readConfirmHash } from './confirm.tsx';
+import { dropCardSecret } from './splitcard.tsx';
 import { Register, SignIn, type Picked } from './auth.tsx';
 import { coldAddress, ColdHome, LedgerConnect, type ColdSession } from './cold.tsx';
 import { Backdrop } from './fx.tsx';
@@ -105,6 +106,7 @@ export function App() {
   };
   /** A session that holds one half of its key: it shows the account, and the card confirms whatever is signed. */
   const enterView = (opened: Wallet) => {
+    dropCardSecret(opened);
     setWallet(opened);
     forget();
     setScreen('home');
