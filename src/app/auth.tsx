@@ -27,6 +27,7 @@ import {
 } from '../core/index.ts';
 import { NET } from '../net/endpoints.ts';
 import { SplitFinish, splitShown } from './splitcard.tsx';
+import { KIND_FILM, KindBlock } from './splitfilms.tsx';
 import { Scramble, Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
 import { openView, pickPositions, rememberPassword, type Wallet } from './wallet.ts';
@@ -392,15 +393,9 @@ export function Register({
       <section class="panel">
         <h2 class="title">{s.kindTitle}</h2>
         <p class="lead">{s.kindLead}</p>
-        <div class="seg seg--two" role="tablist">
-          <button class="seg-item" role="tab" aria-selected={kind === 'whole'} onClick={() => setKind('whole')}>
-            {s.kindWhole}
-            <span class="seg-net">{s.kindWholeSub}</span>
-          </button>
-          <button class="seg-item" role="tab" aria-selected={kind === 'split'} onClick={() => setKind('split')}>
-            {s.kindSplit}
-            <span class="seg-net">{s.kindSplitSub}</span>
-          </button>
+        <div class="kind-blocks" role="tablist">
+          <KindBlock frames={KIND_FILM.whole} title={s.kindWhole} sub={s.kindWholeSub} selected={kind === 'whole'} onPick={() => setKind('whole')} />
+          <KindBlock frames={KIND_FILM.split} title={s.kindSplit} sub={s.kindSplitSub} selected={kind === 'split'} onPick={() => setKind('split')} />
         </div>
         <p class="note">{kind === 'split' ? s.kindSplitNote : s.kindWholeNote}</p>
         <div class="row">

@@ -3209,7 +3209,8 @@ export function Home({ t, wallet, onExit }: { t: Dict; wallet: Wallet; onExit: (
     { id: 'pocket', label: t.tabPocket },
     { id: 'vault', label: t.tabVault },
     { id: 'peer', label: t.peer.tab },
-    { id: 'card', label: t.tabCard },
+    // A wallet whose key is in two halves: its card is what confirms, and the tab says so.
+    { id: 'card', label: wallet.split ? t.split.tab : t.tabCard },
   ];
   return (
     <>

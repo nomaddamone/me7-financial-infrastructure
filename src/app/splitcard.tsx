@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cardWordsProof, normalizeCardWords, splitAuth, wipe } from '../core/index.ts';
-import { lookPass, makePass, passLink, PassError } from '../net/pass.ts';
+import { lookPass, makePass, passLink, PassError, updatePass } from '../net/pass.ts';
 import { lookSplit, makeSplit, recardSplit, SplitError } from '../net/split.ts';
 import { Working, useProgress } from './auth.tsx';
 import type { Dict, Lang } from './i18n.ts';
-import { keepPass, passAsk } from './passcard.ts';
+import { useOwnName } from './ownname.ts';
+import { keepPass, loadPass, passAddresses, passAsk, type KeptPass } from './passcard.ts';
+import { Sample } from './passcard.tsx';
 import type { Wallet } from './wallet.ts';
 
 /**
@@ -170,6 +172,37 @@ export function SplitFinish({ t, wallet, other, words, onDone, onBack }: { t: Di
 /** On the card's tab, for a wallet whose key is in two halves: how its card stands, and making it anew by the card's words. */
 export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
   const s = t.split;
+  const p = t.pass;
+  const name = useOwnName(wallet.evm);
+  // The card as this browser knows it: only the browser that made it can change what it watches.
+  const [kept, setKept] = useState<KeptPass | null>(() => loadPass(wallet));
+  const [count, setCount] = useState<number | null>(null);
+  const [watchSaid, setWatchSaid] = useState('');
+  const [watching, setWatching] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void passAddresses(wallet).then((list) => live && setCount(list.length), () => undefined);
+    return () => void (live = false);
+  }, [wallet]);
+
+  async function watch(all: boolean) {
+    if (!kept || kept.all === all || watching) return;
+    setWatching(true);
+    setWatchSaid('');
+    try {
+      const addresses = all ? await passAddresses(wallet) : [wallet.evm.toLowerCase()];
+      await updatePass(kept.serial, kept.token, passAsk(wallet, addresses, name, p.lang));
+      const next = { ...kept, all, addresses };
+      keepPass(wallet, next);
+      setKept(next);
+      setWatchSaid(s.watchSaved);
+    } catch (e) {
+      setWatchSaid(e instanceof PassError && e.fault === 'limit' ? p.limit : p.down);
+    } finally {
+      setWatching(false);
+    }
+  }
   const [phones, setPhones] = useState<number | null>(null);
   const [shut, setShut] = useState(0);
   const [step, setStep] = useState<'look' | 'issue' | 'words' | 'done'>('look');
@@ -201,6 +234,7 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
     try {
       await recardSplit(auth, card, await cardWordsProof(words, auth.id, { onProgress }));
       setText('');
+      setKept(loadPass(wallet));
       setStep('done');
       look();
     } catch (e) {
@@ -218,6 +252,32 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
       <p class="lead">{s.panelLead}</p>
       {step === 'look' && (
         <>
+          <Sample t={t} receive={name ?? wallet.evm} address={wallet.evm} />
+          <p class="pass-trust">{p.trust}</p>
+          <h3 class="title">{s.watchTitle}</h3>
+          {kept ? (
+            <>
+              <div class="seg seg--two" role="tablist">
+                <button class="seg-item" role="tab" aria-selected={!kept.all} disabled={watching} onClick={() => void watch(false)}>
+                  {p.onlyMain}
+                  <span class="seg-net">{p.onlyMainSub}</span>
+                </button>
+                <button class="seg-item" role="tab" aria-selected={kept.all} disabled={watching} onClick={() => void watch(true)}>
+                  {p.all}
+                  <span class="seg-net">{count === null ? p.allSub : p.allCount.replace('{n}', String(count))}</span>
+                </button>
+              </div>
+              <p class="note">{kept.all ? p.allNote : p.onlyMainNote}</p>
+              {watchSaid && (
+                <p class="note" role="status">
+                  {watchSaid}
+                </p>
+              )}
+            </>
+          ) : (
+            <p class="note">{s.watchElsewhere}</p>
+          )}
+          <h3 class="title">{s.confirmsTitle}</h3>
           <p class="note" role="status">
             {phones === null ? s.reading : phones > 0 ? s.panelOn.replace('{n}', String(phones)) : s.panelOff}
           </p>

@@ -16,7 +16,7 @@ import './passcard.css';
  * The card as it will look in Wallet, with sample figures: the same pictures the service puts on a real card,
  * and the wallet's own code, drawn here in the browser. Nothing is asked of the service to show it.
  */
-function Sample({ t, receive, address }: { t: Dict; receive: string; address: string }) {
+export function Sample({ t, receive, address }: { t: Dict; receive: string; address: string }) {
   const p = t.pass;
   const path = useMemo(() => {
     const rows = encodeQR(receive, 'raw', { ecc: 'medium', border: 2 });

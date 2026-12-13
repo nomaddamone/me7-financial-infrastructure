@@ -255,7 +255,7 @@ const COUNT = 1500;
 const FRAME_MS = 1700;
 
 /** The brushes the films are painted with, for other screens that play a film of their own. */
-export const paint = { dot, ring, line, text, tick };
+export const paint = { dot, ring, line, text, tick, box, arc, key, noise };
 
 /**
  * A film: particles that gather into each picture in turn. Left to itself it plays its pictures
