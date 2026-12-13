@@ -10,6 +10,10 @@ if (import.meta.env.DEV && (location.search === '?testnet' || location.search ==
   location.replace('/');
 }
 
+// Safari on the iPhone zooms a page by two fingers whatever the page's viewport says. Its own gesture events can be
+// refused, and with them the zoom (see also touch-action in styles.css).
+for (const name of ['gesturestart', 'gesturechange']) document.addEventListener(name, (e) => e.preventDefault());
+
 const root = document.getElementById('app');
 if (root) {
   // The page arrives with a few lines of plain text for readers that run no scripts; the wallet takes their place.

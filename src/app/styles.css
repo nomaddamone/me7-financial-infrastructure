@@ -17,6 +17,9 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  /* The page scrolls and nothing else: no zoom by two fingers or by a double tap. Safari on the iPhone takes no notice
+     of the viewport's own ban on zooming, so it is said here as well (and in main.tsx, for the gesture itself). */
+  touch-action: pan-x pan-y;
   scroll-behavior: smooth;
 }
 body {
