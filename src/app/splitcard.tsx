@@ -195,7 +195,8 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
   }
   const [phones, setPhones] = useState<number | null>(null);
   const [shut, setShut] = useState(0);
-  const [step, setStep] = useState<'look' | 'issue' | 'words' | 'done'>('look');
+  // The words come first: a new card is made only for whoever has typed them, and takes over only if they are right.
+  const [step, setStep] = useState<'look' | 'words' | 'issue' | 'done'>('look');
   const [card, setCard] = useState<Card | null>(null);
   const [text, setText] = useState('');
   const [fault, setFault] = useState('');
@@ -214,10 +215,13 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
   };
   useEffect(look, [wallet]);
 
-  async function recard() {
+  async function recard(card: Card | null) {
     const words = normalizeCardWords(text);
-    if (!wallet.split || !card) return;
-    if (!words) return setFault(s.wordsBad);
+    if (!wallet.split) return;
+    if (!words) return (setStep('words'), setFault(s.wordsBad));
+    // No card yet: it is made now, and this comes back with it.
+    if (!card) return (setFault(''), setStep('issue'));
+    setStep('words');
     setBusy(true);
     setFault('');
     const auth = splitAuth(wallet.split.half);
@@ -273,25 +277,25 @@ export function SplitCardPanel({ t, wallet }: { t: Dict; wallet: Wallet }) {
           </p>
           {shut > 0 && <p class="note">{s.wordsShut.replace('{h}', String(Math.max(1, Math.ceil(shut / 3600))))}</p>}
           <p class="note">{s.recardLead}</p>
-          <button class="btn btn--wide" disabled={shut > 0} onClick={() => (setFault(''), setStep('issue'))}>
+          <button class="btn btn--wide" disabled={shut > 0} onClick={() => (setFault(''), setStep('words'))}>
             {s.recard}
           </button>
         </>
       )}
-      {step === 'issue' && <CardIssue t={t} wallet={wallet} onCard={(c) => (setCard(c), setStep('words'))} />}
+      {step === 'issue' && <CardIssue t={t} wallet={wallet} onCard={(c) => (setCard(c), void recard(c))} />}
       {step === 'words' && (
         <form
           class="stack"
           autocomplete="off"
           onSubmit={(e) => {
             e.preventDefault();
-            void recard();
+            void recard(card);
           }}
         >
-          <p class="note">{s.wordsAsk}</p>
+          <p class="note">{card ? s.wordsAgain : s.wordsAsk}</p>
           <input class="input" type="text" autocapitalize="none" autocorrect="off" spellcheck={false} placeholder={s.wordsPlaceholder} value={text} onInput={(e) => setText(e.currentTarget.value)} />
-          <button type="submit" class="btn btn--accent btn--wide">
-            {s.recardYes}
+          <button type="submit" class="btn btn--accent btn--wide" disabled={busy}>
+            {card ? s.recardYes : t.next}
           </button>
         </form>
       )}
