@@ -14,16 +14,6 @@ import type { Wallet } from './wallet.ts';
  * the other half to it at me7's service. Used when such a wallet is created and when its card is made anew.
  */
 
-/** Whether this browser is shown the choice of a key in two halves: the site was opened with ?split, now or before. */
-export function splitShown(): boolean {
-  try {
-    if (new URLSearchParams(location.search).has('split')) localStorage.setItem('me7.split', '1');
-    return localStorage.getItem('me7.split') === '1';
-  } catch {
-    return false;
-  }
-}
-
 interface Card {
   serial: string;
   token: string;

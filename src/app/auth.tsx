@@ -26,7 +26,7 @@ import {
   type View,
 } from '../core/index.ts';
 import { NET } from '../net/endpoints.ts';
-import { SplitFinish, splitShown } from './splitcard.tsx';
+import { SplitFinish } from './splitcard.tsx';
 import { KIND_FILM, KindBlock } from './splitfilms.tsx';
 import { Scramble, Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
@@ -296,7 +296,7 @@ export function Register({
 }) {
   const reissue = entropy !== undefined;
   // A key in two halves is offered for a new wallet only, and for now only where the site was opened with ?split.
-  const offered = !reissue && onView !== undefined && splitShown();
+  const offered = !reissue && onView !== undefined;
   const [kind, setKind] = useState<'whole' | 'split'>('whole');
   // The two halves and the card's words, made once and used only if the key is to be kept in two.
   const [cardWords] = useState(() => (offered ? newCardWords() : ''));
