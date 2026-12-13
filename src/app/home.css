@@ -6,7 +6,9 @@
 }
 .tab {
   flex: 1;
-  padding: 10px 6px;
+  padding: 10px 4px;
+  /* A name never breaks into two lines: a longer one takes its room from its neighbours instead of making the row taller. */
+  white-space: nowrap;
   font: inherit;
   color: var(--dim);
   background: none;
