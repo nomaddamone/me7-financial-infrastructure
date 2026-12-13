@@ -1,3 +1,5 @@
+import { useState } from 'preact/hooks';
+import { KeyFilm } from './keyfilm.tsx';
 import { Film, paint, type Draw } from './showcase.tsx';
 import './splitfilms.css';
 
@@ -15,12 +17,6 @@ const phone = (c: C, x: number, y: number, w = 58, h = 108) => (box(c, x, y, w, 
 /** The two halves of a ring, pushed apart by `gap`. */
 const halves = (c: C, x: number, y: number, r: number, gap: number, width = 7) => (arc(c, x - gap, y, r, 0.25, 0.75, width), arc(c, x + gap, y, r, -0.25, 0.25, width));
 
-/** The two kinds of key as circles: one whole; two halves that close only when the card says so. */
-export const KIND_FILM: { whole: readonly Draw[]; split: readonly Draw[] } = {
-  whole: [(c) => ring(c, 120, 75, 20, 6), (c) => ring(c, 120, 75, 50, 8), (c) => (ring(c, 120, 75, 50, 8), dot(c, 120, 75, 16))],
-  split: [(c) => halves(c, 120, 75, 46, 40, 8), (c) => (halves(c, 120, 75, 46, 22, 8), card(c, 96, 55, 48, 40)), (c) => (ring(c, 120, 75, 50, 8), tick(c, 120, 75, 1.2))],
-};
-
 /**
  * What the hand does while the wallet waits, step by step: the notice comes; the card in Wallet and the three
  * dots above it that lead to the card's details; the word to press there.
@@ -31,14 +27,33 @@ export const WAIT_FILM: readonly Draw[] = [
   (c) => (line(c, [40, 22, 150, 22], 4), line(c, [40, 42, 200, 42], 4), box(c, 40, 68, 160, 50, 5), text(c, 'confirm', 120, 102, 27)),
 ];
 
-/** One kind of key as a block to choose: the film above, the name and what it takes below. */
-export function KindBlock({ frames, title, sub, selected, onPick }: { frames: readonly Draw[]; title: string; sub: string; selected: boolean; onPick: () => void }) {
+type Kind = 'whole' | 'split';
+interface KindWords {
+  whole: string;
+  wholeSub: string;
+  split: string;
+  splitSub: string;
+}
+
+/**
+ * The choice between the two kinds of key: two rows, each with its film on the left and its words on the right.
+ * Until a row is pressed both films rest. The pressed row's film plays; the other rests.
+ */
+export function KindChooser({ words, kind, onKind }: { words: KindWords; kind: Kind; onKind: (kind: Kind) => void }) {
+  const [played, setPlayed] = useState<Kind | null>(null);
+  const kinds: readonly Kind[] = ['whole', 'split'];
   return (
-    <button type="button" class="kind-block" role="tab" aria-selected={selected} onClick={onPick}>
-      <Film frames={frames} className="kind-film" />
-      <b>{title}</b>
-      <span>{sub}</span>
-    </button>
+    <div class="kind-blocks" role="tablist">
+      {kinds.map((k) => (
+        <button type="button" key={k} class="kind-block" role="tab" aria-selected={kind === k} onClick={() => (setPlayed(k), onKind(k))}>
+          <KeyFilm kind={k} playing={played === k} className="kind-film" />
+          <span class="kind-words">
+            <b>{k === 'whole' ? words.whole : words.split}</b>
+            <span>{k === 'whole' ? words.wholeSub : words.splitSub}</span>
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }
 
