@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cardWordsProof, deriveKey, entropyToPhrase, evmAddressFromPrivateKey, evmPath, generateEntropy, mnemonicToSeed, newCardWords, normalizeCardWords, splitSecret, viewOf } from '../src/core/index.ts';
 import { closeWallet, dropKey, evmAddressNumber, evmOnceAddressNumber, holdsKey, needKey, NoKeyError, openView, openWallet, ownsKey, putKey, setKeyAsker, stealthLook, syncKeysOf, tronAddressNumber, withEvmKey } from '../src/app/wallet.ts';
 import { NET } from '../src/net/endpoints.ts';
-import { openSession, sealSession } from '../src/app/confirm-note.ts';
 
 const FAST = { kdf: { m: 256, t: 1, p: 1 } };
 
@@ -75,23 +74,5 @@ describe('the card’s words', () => {
     expect(proof).toMatch(/^[0-9a-f]{64}$/);
     expect(await cardWordsProof(words, 'a'.repeat(64), FAST)).toBe(proof);
     expect(await cardWordsProof(words, 'b'.repeat(64), FAST)).not.toBe(proof);
-  });
-});
-
-describe('the note a confirmation leaves', () => {
-  it('opens the session again only with its own key and the right other half', async () => {
-    const { a, b, view, secret } = account();
-    const wallet = openView(a, view);
-    const box = generateEntropy(256);
-    const sealed = await sealSession(wallet, box);
-    expect(sealed).not.toContain([...a].map((x) => x.toString(16).padStart(2, '0')).join(''));
-    const again = await openSession(sealed, box, b);
-    expect(again?.evm).toBe(wallet.evm);
-    expect(again && holdsKey(again)).toBe(true);
-    expect(again?.secret).toEqual(secret);
-    expect(await openSession(sealed, generateEntropy(256), b)).toBeNull();
-    expect(await openSession(sealed, box, generateEntropy(256))).toBeNull();
-    expect(await openSession(`${sealed.slice(0, -2)}00`, box, b)).toBeNull();
-    expect(await openSession('', box, b)).toBeNull();
   });
 });

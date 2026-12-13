@@ -310,13 +310,6 @@ export function isSessionPassword(password: string): boolean {
   return diff === 0;
 }
 
-/** The session's password check, to be carried to the page that takes this session over, and put in place there. */
-export const passwordCheckOut = (): { salt: string; hash: string } | null => (sessionCheck ? { salt: bytesToHex(sessionCheck.salt), hash: bytesToHex(sessionCheck.hash) } : null);
-export function passwordCheckIn(check: { salt: string; hash: string }): void {
-  const bytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
-  sessionCheck = { salt: bytes(check.salt), hash: bytes(check.hash) };
-}
-
 export function forgetPassword(): void {
   if (sessionCheck) wipe(sessionCheck.salt, sessionCheck.hash);
   sessionCheck = null;

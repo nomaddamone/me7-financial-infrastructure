@@ -72,8 +72,6 @@ export function App() {
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
-  // The card's page opened the wallet again by itself (the page that asked was gone): said once, above the wallet.
-  const [carried, setCarried] = useState(false);
   // A session opened with a Ledger instead of a key file: the device signs, nothing secret is in the page.
   const [cold, setCold] = useState<ColdSession | null>(null);
   // Master secret recovered from the spare key, held only until a new key file is issued.
@@ -113,7 +111,6 @@ export function App() {
   };
   const exit = () => {
     if (wallet) closeWallet(wallet);
-    setCarried(false);
     forgetPassword();
     setWallet(null);
     if (cold) void cold.ledger.close();
@@ -186,20 +183,7 @@ export function App() {
         )}
         {confirming && !asked && (
           <main class="screen">
-            <ConfirmPage
-              t={t}
-              nonce={confirming}
-              onLeave={() => setConfirming(null)}
-              onCarry={(opened) => {
-                if (wallet && wallet !== opened) closeWallet(wallet);
-                setWallet(opened);
-                forget();
-                setSection('finance');
-                setScreen('home');
-                setCarried(true);
-                setConfirming(null);
-              }}
-            />
+            <ConfirmPage t={t} nonce={confirming} onLeave={() => setConfirming(null)} />
           </main>
         )}
         <main class="screen" key={screen} hidden={section !== 'finance' || !!asked || !!confirming}>
@@ -236,14 +220,6 @@ export function App() {
                 setScreen('signin');
               }}
             />
-          )}
-          {screen === 'home' && wallet && carried && (
-            <section class="panel">
-              <p class="good">{t.split.carried}</p>
-              <button class="btn btn--wide" onClick={() => setCarried(false)}>
-                {t.split.close}
-              </button>
-            </section>
           )}
           {screen === 'home' && wallet && <Home t={t} wallet={wallet} onExit={exit} />}
           {screen === 'home' && wallet?.split && <ConfirmHost t={t} />}

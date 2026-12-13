@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { splitAuth } from '../core/split.ts';
-import { hex, openSession, sealSession } from './confirm-note.ts';
-import { secureRandomBytes, wipe } from '../core/index.ts';
-import { askSplit, cancelSplit, carrySplit, confirmSplit, peekSplit, SplitError, takeSplit, type Asked, type Peeked } from '../net/split.ts';
+import { wipe } from '../core/index.ts';
+import { askSplit, cancelSplit, confirmSplit, peekSplit, SplitError, takeSplit, type Asked, type Peeked } from '../net/split.ts';
 import type { Dict } from './i18n.ts';
 import { dropKey, holdsKey, putKey, setKeyAsker, type Wallet } from './wallet.ts';
 import './confirm.css';
@@ -15,15 +14,10 @@ import './confirm.css';
  * does the service give the half, once. The key is put together in this page, the operation that was waiting
  * goes on, and a few minutes later the key is taken apart again.
  *
- * The page the link opens is this same site. It is shown what is being confirmed by a note the asking page left
- * in this browser; in another browser there is no note, and the two are matched by four digits.
- *
- * A phone may open the link in the very tab that asked, loading it anew, and then the asking page and its
- * session are gone. For that the note also holds the session itself (this page's half, the view, the password
- * check), sealed with a key made for this one asking. The key is left with the service and comes back only to
- * the card's page, together with the other half; with both, that page opens the wallet again, already
- * confirmed, and the owner carries on there. The note is of no use without the key, and the key is of no use
- * without the note, which never leaves this browser.
+ * The page the link opens is this same site. On the phone that asked it comes up over the wallet's own page,
+ * which stays as it was: once the button is pressed it steps aside and the wallet goes on. In another tab or on
+ * another device it says to go back to the wallet. It is shown what is being confirmed by a note the asking
+ * page left in this browser; in another browser there is no note, and the two are matched by four digits.
  */
 const DRAFT = 'me7.confirm.draft';
 /** How long the key stays whole after a confirmation: long enough for an operation of several steps, no longer. */
@@ -35,41 +29,14 @@ interface Draft {
   rid: string;
   what: string;
   at: number;
-  /** The session, sealed: nonce and ciphertext as hex. Empty when it could not be made. */
-  sealed: string;
 }
 function readDraft(): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as Partial<Draft> | null;
-    if (!d || typeof d.rid !== 'string' || typeof d.what !== 'string' || typeof d.at !== 'number') return null;
-    // A note outlives its asking only by accident (the page was closed): an old one is thrown away unread.
-    if (Date.now() - d.at > 15 * 60_000) return (localStorage.removeItem(DRAFT), null);
-    return { rid: d.rid, what: d.what, at: d.at, sealed: typeof d.sealed === 'string' ? d.sealed : '' };
+    return d && typeof d.rid === 'string' && typeof d.what === 'string' && typeof d.at === 'number' ? { rid: d.rid, what: d.what, at: d.at } : null;
   } catch {
     return null;
   }
-}
-
-/** Pages of this site in this browser speak here: the card's page asks whether the page that asked is still alive. */
-const channel = (): BroadcastChannel | null => {
-  try {
-    return typeof BroadcastChannel === 'function' ? new BroadcastChannel('me7.confirm') : null;
-  } catch {
-    return null;
-  }
-};
-/** Whether a page that waits for this asking answers within a moment. */
-function askerAlive(rid: string): Promise<boolean> {
-  const c = channel();
-  if (!c) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const end = (alive: boolean) => (c.close(), resolve(alive));
-    c.onmessage = (e: MessageEvent) => {
-      if ((e.data as { alive?: string } | null)?.alive === rid) end(true);
-    };
-    c.postMessage({ who: rid });
-    setTimeout(() => end(false), 700);
-  });
 }
 function writeDraft(draft: Draft | null): void {
   try {
@@ -94,11 +61,6 @@ let show: (() => void) | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** The asking this page is waiting on right now, by the name the service gave it. */
 let waitingFor = '';
-/** A confirmation already given and not yet used: the session was carried on by the card's page, and the next thing signed is the one it confirmed. */
-let granted: { wallet: Wallet; until: number } | null = null;
-
-/** Whether this page is waiting for the asking the card's link is about: then the link was opened here, without the page being loaded anew. */
-export const waitsFor = (rid: string): boolean => rid !== '' && waitingFor === rid;
 
 /**
  * Called before anything is signed. A wallet that holds its whole key passes at once. One whose key is in two
@@ -107,11 +69,6 @@ export const waitsFor = (rid: string): boolean => rid !== '' && waitingFor === r
  */
 export function cardConfirm(wallet: Wallet, kind: 'pay' | 'other' = 'pay', what = ''): Promise<boolean> {
   if (!wallet.split) return Promise.resolve(holdsKey(wallet));
-  if (granted && granted.wallet === wallet && Date.now() < granted.until && holdsKey(wallet)) {
-    granted = null;
-    return Promise.resolve(true);
-  }
-  granted = null;
   if (pending || !show) return Promise.resolve(false);
   return new Promise((done) => {
     pending = { wallet, kind, what, done };
@@ -168,24 +125,13 @@ export function ConfirmHost({ t }: { t: Dict }) {
     setNow(started);
     const clock = setInterval(() => setNow(Date.now()), 500);
     let rid = '';
-    // The card's page asks whether this page is still here: it is, as long as it answers.
-    const c = channel();
-    if (c) {
-      c.onmessage = (e: MessageEvent) => {
-        const who = (e.data as { who?: string } | null)?.who;
-        if (who && who === rid) c.postMessage({ alive: rid });
-      };
-    }
     void (async () => {
       try {
-        const box = secureRandomBytes(32);
-        const sealed = await sealSession(job.wallet, box).catch(() => '');
-        const made = await askSplit(auth, job.kind, sealed ? hex(box) : '');
-        wipe(box);
+        const made = await askSplit(auth, job.kind);
         if (!live) return void cancelSplit(auth, made.rid).catch(() => undefined);
         rid = made.rid;
         waitingFor = rid;
-        writeDraft({ rid, what: job.what, at: started, sealed });
+        writeDraft({ rid, what: job.what, at: started });
         setAsked(made);
         for (;;) {
           await new Promise((r) => setTimeout(r, 1500));
@@ -211,7 +157,6 @@ export function ConfirmHost({ t }: { t: Dict }) {
     return () => {
       live = false;
       clearInterval(clock);
-      c?.close();
       if (waitingFor === rid) waitingFor = '';
       if (rid) void cancelSplit(auth, rid).catch(() => undefined);
       wipe(auth.key);
@@ -262,11 +207,8 @@ export function ConfirmHost({ t }: { t: Dict }) {
 
 const clockOf = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-/**
- * The page the card's link opens. `onCarry` is given the wallet when this page had to open it again by itself:
- * the page that asked was gone, and the note it left held the session.
- */
-export function ConfirmPage({ t, nonce, onLeave, onCarry }: { t: Dict; nonce: string; onLeave: () => void; onCarry: (wallet: Wallet) => void }) {
+/** The page the card's link opens. */
+export function ConfirmPage({ t, nonce, onLeave }: { t: Dict; nonce: string; onLeave: () => void }) {
   const s = t.split;
   const [draft] = useState(readDraft);
   const [seen, setSeen] = useState<Peeked | null>(null);
@@ -284,23 +226,10 @@ export function ConfirmPage({ t, nonce, onLeave, onCarry }: { t: Dict; nonce: st
   async function yes() {
     setState('busy');
     try {
-      const note = seen && draft && draft.rid === seen.rid ? draft : null;
-      // The page that asked is this very page, or another one still open: it takes the half itself and carries on.
-      if (!note || !note.sealed || waitsFor(note.rid) || (await askerAlive(note.rid))) {
-        await confirmSplit(nonce);
-        // Opened over the very page that waits: it steps aside, and the wallet goes on by itself.
-        if (note && waitsFor(note.rid)) return onLeave();
-        return setState('done');
-      }
-      // It is gone: this page opens the wallet again from the note, with the confirmation already given.
-      const got = await carrySplit(nonce);
-      const wallet = await openSession(note.sealed, got.box, got.half);
-      wipe(got.half, got.box);
-      writeDraft(null);
-      if (!wallet) return setState('down');
-      granted = { wallet, until: Date.now() + KEPT_MS };
-      keepFor(wallet);
-      onCarry(wallet);
+      await confirmSplit(nonce);
+      // Opened over the very page that waits for this asking: it steps aside, and the wallet goes on by itself.
+      if (seen && waitingFor === seen.rid) return onLeave();
+      setState('done');
     } catch (e) {
       setState(e instanceof SplitError && e.fault === 'unknown' ? 'late' : 'down');
     }

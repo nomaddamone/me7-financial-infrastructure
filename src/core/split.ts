@@ -160,7 +160,7 @@ export function btcAddressAt(branch: Branch, index: number, network: BitcoinNetw
 
 const VIEW_PARTS = [33, 32, 33, 32, 33, 32, 33, 32, 32, 33, 32, 32] as const;
 
-export function packView(view: View): Uint8Array {
+function packView(view: View): Uint8Array {
   const parts = [view.evm.publicKey, view.evm.chainCode, view.evmOnce.publicKey, view.evmOnce.chainCode, view.tron.publicKey, view.tron.chainCode, view.btc.publicKey, view.btc.chainCode, view.stealthView, view.stealthSpendPub, view.syncEnc, view.syncAuth];
   const out = new Uint8Array(VIEW_BYTES);
   let at = 0;
@@ -172,7 +172,7 @@ export function packView(view: View): Uint8Array {
   return out;
 }
 
-export function unpackView(bytes: Uint8Array): View {
+function unpackView(bytes: Uint8Array): View {
   if (bytes.length !== VIEW_BYTES) throw new KeyfileError('bad-input', 'Malformed view');
   let at = 0;
   const take = (n: number) => copy(bytes.subarray(at, (at += n)));
