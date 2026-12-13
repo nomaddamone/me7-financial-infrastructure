@@ -19,7 +19,8 @@ import { announcePlan, relayErrorText, sendPlan } from './home.tsx';
 import { ScanIcon } from './icons.tsx';
 import type { Dict } from './i18n.ts';
 import { Scanner } from './payqr.tsx';
-import { isSessionPassword, type Wallet } from './wallet.ts';
+import { cardConfirm } from './confirm.tsx';
+import { isSessionPassword, ownsKey, type Wallet } from './wallet.ts';
 
 const cls = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 /** Both coins have six decimals and are shown to the cent; a remainder smaller than a cent still shows. */
@@ -35,7 +36,7 @@ const EVERY = 6_000;
 const FORGET_AFTER = 15 * 60_000;
 
 /** Whether this wallet, in this session, can pay USDT out of USDC at all. */
-export const canCross = (wallet: Wallet): boolean => NET.mode === 'mainnet' && !!NET.base && wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+export const canCross = (wallet: Wallet): boolean => NET.mode === 'mainnet' && !!NET.base && ownsKey(wallet);
 
 /**
  * Where the payment comes out: the coin and the network the recipient is paid on. USDT on Tron was the first; USDT
@@ -212,9 +213,10 @@ export function CrossPay({
     }
   };
 
-  const send = () => {
+  const send = async () => {
     setError('');
     if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setStep('holding');
   };

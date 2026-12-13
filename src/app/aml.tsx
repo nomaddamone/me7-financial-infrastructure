@@ -8,6 +8,7 @@ import { Spinner } from './fx.tsx';
 import { announcePlan, relayErrorText, signPlan } from './home.tsx';
 import type { Dict } from './i18n.ts';
 import { markTold } from './quarantine.ts';
+import { cardConfirm } from './confirm.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
 
 /** Sums of a few dollars at most, always shown to the cent. */
@@ -106,9 +107,10 @@ export function AmlCheck({ t, wallet, initial = '', onClose }: { t: Dict; wallet
       setStep('ticket' in paid ? 'form' : 'review');
     }
   };
-  const pay = () => {
+  const pay = async () => {
     if (!plan) return;
     if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     void ask({ plan });
   };

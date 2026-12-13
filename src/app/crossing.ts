@@ -5,7 +5,7 @@ import { NET, TRON_GASLESS } from '../net/endpoints.ts';
 import { fetchEthGasTerms, fetchTronQuote, relayEthSend, relayTronSend } from '../net/relay.ts';
 import { evmRpc, fetchErc20Balance } from '../net/send.ts';
 import { fetchTrc20Balance, fetchTronAccount, fetchTronBlock } from '../net/tron.ts';
-import { withTronKey, type Wallet } from './wallet.ts';
+import { evmOnceAddressNumber, needKey, ownsKey, tronAddressNumber, withTronKey, type Wallet } from './wallet.ts';
 
 /**
  * Crossings: payments of USDT on Tron made out of USDC on Base. Each one goes through a Tron
@@ -57,7 +57,7 @@ interface Store {
 const onEth = (c: Crossing) => c.net === 'eth';
 
 const storeKey = (wallet: Wallet) => `me7.cross.${NET.mode}.${wallet.evm.toLowerCase()}`;
-const hasSeed = (wallet: Wallet) => wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+const hasSeed = ownsKey;
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 function read(wallet: Wallet): Store {
@@ -106,12 +106,7 @@ export function dropCrossing(wallet: Wallet, id: string): void {
 
 /** The wallet's Tron address number `index`. */
 export function tronAddressAt(wallet: Wallet, index: number): string {
-  const key = deriveKey(wallet.seed, tronPath(index));
-  try {
-    return tronAddressFromPrivateKey(key.privateKey);
-  } finally {
-    wipe(key.privateKey);
-  }
+  return tronAddressNumber(wallet, index);
 }
 
 /**
@@ -131,12 +126,7 @@ export async function freshTronAddress(wallet: Wallet): Promise<{ index: number;
 
 /** The wallet's Ethereum address number `index` on the branch of addresses used once. */
 export function ethOneTimeAt(wallet: Wallet, index: number): string {
-  const key = deriveKey(wallet.seed, evmOneTimePath(index));
-  try {
-    return evmAddressFromPrivateKey(key.privateKey);
-  } finally {
-    wipe(key.privateKey);
-  }
+  return evmOnceAddressNumber(wallet, index);
 }
 
 /**
@@ -193,6 +183,7 @@ export async function planOnward(crossing: Crossing): Promise<OnwardPayment> {
 
 /** Pay a crossing on: the payment and its fee are signed with the one-time address's key and handed to me7's service. Returns the payment's transaction id. */
 export async function payOnward(wallet: Wallet, crossing: Crossing, pay: OnwardPayment): Promise<string> {
+  await needKey(wallet);
   if (pay.amount <= 0n || pay.amount + pay.fee > pay.held) throw new Error('not enough on the address');
   if (onEth(crossing)) {
     if (!pay.terms) throw new Error('no terms');

@@ -10,6 +10,7 @@ import {
   isValidBitcoinAddress,
   isValidEvmAddress,
   isValidTronAddress,
+  openKeyfile,
   openSecret,
   parseUnits,
   planBitcoinSend,
@@ -20,6 +21,7 @@ import {
   vaultCode,
   vaultPassphrase,
   wipe,
+  wipeView,
   type BitcoinSendPlan,
   type EvmTransaction,
 } from '../core/index.ts';
@@ -69,6 +71,7 @@ import { HeldNote } from './held.tsx';
 import { markTold, quarantined, quarantineOf, syncQuarantine, type Quarantined } from './quarantine.ts';
 import { useOwnName } from './ownname.ts';
 import { PassCard, usePassSync } from './passcard.tsx';
+import { SplitCardPanel } from './splitcard.tsx';
 import { addressEnds, AssetPicker, ContactChecks, ContactList, ContactPic, ContactRows } from './picker.tsx';
 import { SignOrQr } from './sign.tsx';
 import { Hearer, heardNote, WhisperedAddress, type Heard } from './whisper.tsx';
@@ -92,7 +95,8 @@ import { parseStealthCode, stealthAddressFor, stealthCode, stealthKeys, stealthM
 import { GASLESS_MAX_NOTES, type GaslessRequest, type StealthNote } from '../core/gasless.ts';
 import { isGuessablePassword } from '../core/keyfile.ts';
 import { hush } from './quiet.ts';
-import { closeWallet, isSessionPassword, openWallet, withBitcoinKey, withEvmKey, withTronKey, type Wallet } from './wallet.ts';
+import { cardConfirm } from './confirm.tsx';
+import { closeWallet, isSessionPassword, openWallet, ownsKey, stealthLook, withBitcoinKey, withEvmKey, withTronKey, type Wallet } from './wallet.ts';
 import './home.css';
 
 const cls = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
@@ -286,6 +290,7 @@ function AddressList({ t, wallet, rotation, prices, onChanged }: { t: Dict; wall
   const collect = async () => {
     if (!plan) return;
     if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     setStep('sending');
@@ -522,7 +527,7 @@ function Receive({ t, wallet, prices, initial, onClose }: { t: Dict; wallet: Wal
   const [mode, setMode] = useState<'rotation' | 'stealth' | 'request'>('rotation');
   const [stealthInfo, setStealthInfo] = useState(false);
   const stealth = useMemo(() => {
-    const meta = stealthMetaAddress(stealthKeys(wallet.seed));
+    const meta = stealthMetaAddress(stealthLook(wallet));
     return { meta, code: stealthCode(meta) };
   }, [wallet]);
   const reload = useCallback(() => {
@@ -810,7 +815,7 @@ async function prepareTronless(wallet: Wallet, asset: AssetDef, recipient: strin
 
 /** Whether a token on Ethereum can go without ETH: the main network, a token the service carries, and a session that holds the key. */
 const canEthless = (wallet: Wallet, asset: AssetDef): boolean =>
-  NET.mode === 'mainnet' && asset.kind === 'erc20' && asset.chain !== 'base' && !!asset.contract && asset.contract.toLowerCase() in ETH_GASLESS.tokens && wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+  NET.mode === 'mainnet' && asset.kind === 'erc20' && asset.chain !== 'base' && !!asset.contract && asset.contract.toLowerCase() in ETH_GASLESS.tokens && ownsKey(wallet);
 
 /**
  * A token on Ethereum for a wallet with no ETH to pay the network: me7's service is asked for its terms, and the
@@ -1189,6 +1194,8 @@ function Send({
       setError(t.wrongPassword);
       return;
     }
+    // A key kept in two halves: the card confirms, and what it confirms is shown on its page.
+    if (!(await cardConfirm(wallet, 'pay', `${formatUnits(prepared.amount, prepared.asset.decimals, prepared.asset.shown)} ${prepared.asset.ticker.toUpperCase()} · ${prepared.asset.net} → ${prepared.to}`))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     // Ten seconds in which the payment can still be called off; only then is anything signed or sent.
@@ -1779,6 +1786,7 @@ export function MultiSend({ t, wallet, prices, balances, onClose }: { t: Dict; w
   const send = async () => {
     if (!batch) return;
     if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     setStep('holding');
@@ -2419,7 +2427,7 @@ function Pocket({
 }) {
   const [view, setView] = useState<'main' | 'send' | 'receive' | 'swap' | 'contacts' | 'multi' | 'cross' | 'aml'>('main');
   // The address check is paid for from USDC on Base through me7's service, so it needs both, and the main wallet.
-  const canAml = !vault && NET.mode === 'mainnet' && !!NET.base && wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+  const canAml = !vault && NET.mode === 'mainnet' && !!NET.base && ownsKey(wallet);
   // The address the check opens with, when it is opened from the send screen.
   const [amlAddress, setAmlAddress] = useState('');
   // The asset opened from the list; send and receive started from its page come back to it.
@@ -3059,7 +3067,17 @@ function Vault({ t, wallet, home }: { t: Dict; wallet: Wallet; home: number }) {
     setError('');
     setBusy(true);
     try {
-      const entropy = await openSecret(findKeyBlob(picked.bytes), password, { onProgress: (f) => onProgress(f / 2) });
+      let entropy: Uint8Array;
+      if (wallet.split) {
+        // A key in two halves: the file and the password must be this account's, and then the card gives the rest.
+        const opened = await openKeyfile(picked.bytes, password, { onProgress: (f) => onProgress(f / 2) });
+        const mine = opened.kind === 'half' && opened.half.every((v, i) => v === wallet.split?.half[i]);
+        if (opened.kind === 'half') (wipe(opened.half), wipeView(opened.view));
+        else wipe(opened.secret);
+        if (!mine) return setError(t.vaultOtherAccount);
+        if (!(await cardConfirm(wallet, 'other')) || !wallet.secret) return setError(t.split.refused);
+        entropy = new Uint8Array(wallet.secret);
+      } else entropy = await openSecret(findKeyBlob(picked.bytes), password, { onProgress: (f) => onProgress(f / 2) });
       try {
         const phrase = entropyToPhrase(entropy);
         // The file must be this account's: its pocket has to be the one we are signed in to.
@@ -3216,7 +3234,7 @@ export function Home({ t, wallet, onExit }: { t: Dict; wallet: Wallet; onExit: (
       {tab === 'peer' && <Peer t={t} wallet={wallet} home={home} />}
       {tab === 'card' && (
         <>
-          <PassCard t={t} wallet={wallet} />
+          {wallet.split ? <SplitCardPanel t={t} wallet={wallet} /> : <PassCard t={t} wallet={wallet} />}
           <Card t={t} />
         </>
       )}

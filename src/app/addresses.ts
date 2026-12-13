@@ -1,13 +1,13 @@
 import { askedIndices } from './requests.ts';
 import { HDKey } from '@scure/bip32';
-import { evmAddressFromPrivateKey, wipe } from '../core/index.ts';
+import { evmAddressAt, evmAddressFromPrivateKey, wipe } from '../core/index.ts';
 import { signAuthorization, type SignedAuthorization, type TokenDomain } from '../core/gasless.ts';
 import { isUsed, receiveIndex, type Holding, type Unsigned } from '../core/rotation.ts';
 import { NET } from '../net/endpoints.ts';
 import { scanHoldings } from '../net/rotation.ts';
 import { quarantined } from './quarantine.ts';
 import { STEALTH_INDEX, stealthFinds, stealthKeyAt, syncStealth } from './stealth.ts';
-import type { Wallet } from './wallet.ts';
+import { holdsKey, needKey, type Wallet } from './wallet.ts';
 
 /**
  * The wallet's USDC addresses on Base: the main one (number 0, the same address
@@ -38,7 +38,13 @@ function addressesUpTo(wallet: Wallet, count: number): string[] {
   const known = derived.get(wallet.evm) ?? [wallet.evm];
   if (known.length < count) {
     // A wallet opened without its seed (there is none in such a session) has only its main address.
-    if (!(wallet.seed instanceof Uint8Array) || wallet.seed.length !== 64) return known;
+    if (wallet.split) {
+      // A key kept in two halves: the addresses come from the public half of their branch.
+      for (let i = known.length; i < count; i++) known.push(evmAddressAt(wallet.split.view.evm, i));
+      derived.set(wallet.evm, known);
+      return known.slice(0, count);
+    }
+    if (!holdsKey(wallet)) return known;
     const parent = HDKey.fromMasterSeed(wallet.seed).derive(PARENT);
     for (let i = known.length; i < count; i++) {
       const child = parent.deriveChild(i);
@@ -135,6 +141,7 @@ export async function rotationOwners(wallet: Wallet): Promise<string[]> {
  * derived for this call, checked against the address it must belong to, and wiped.
  */
 export async function withAddressKey<T>(wallet: Wallet, holding: { index: number; address: string }, use: (privateKey: Uint8Array) => T | Promise<T>): Promise<T> {
+  await needKey(wallet);
   let key: Uint8Array;
   if (holding.index >= STEALTH_INDEX) key = stealthKeyAt(wallet, holding.index);
   else {

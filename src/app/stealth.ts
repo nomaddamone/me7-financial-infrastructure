@@ -2,7 +2,7 @@ import { STEALTH_INDEX } from '../core/rotation.ts';
 import { matchAnnouncement, stealthKeys, stealthPrivateKey } from '../core/stealth.ts';
 import { NET } from '../net/endpoints.ts';
 import { fetchHeadBlock, scanStealth, type StealthFind } from '../net/stealth.ts';
-import type { Wallet } from './wallet.ts';
+import { holdsKey, ownsKey, stealthLook, type Wallet } from './wallet.ts';
 
 /**
  * The wallet's stealth payments: which addresses were found to be its own, and how far along
@@ -28,7 +28,7 @@ interface Store {
 }
 
 const storeKey = (wallet: Wallet) => `me7.stealth.${NET.mode}.${wallet.evm.toLowerCase()}`;
-const hasSeed = (wallet: Wallet) => wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+const hasSeed = ownsKey;
 
 function read(wallet: Wallet): Store | null {
   try {
@@ -74,7 +74,7 @@ export function syncStealth(wallet: Wallet, onProgress?: (done: number, total: n
     const head = await fetchHeadBlock(base.rpc);
     const store = read(wallet) ?? { scannedTo: (NET.mode === 'mainnet' ? BIRTH.mainnet : Math.max(BIRTH.testnet, head - TESTNET_REACH)) - 1, finds: [] };
     if (head <= store.scannedTo) return store.finds;
-    const keys = stealthKeys(wallet.seed);
+    const keys = stealthLook(wallet);
     const found = await scanStealth(base.rpc, keys, store.scannedTo + 1, head, onProgress);
     const known = new Set(store.finds.map((f) => f.address.toLowerCase()));
     // The same address announced twice is one address: it is listed once.
@@ -94,7 +94,7 @@ export function syncStealth(wallet: Wallet, onProgress?: (done: number, total: n
  */
 export function stealthKeyAt(wallet: Wallet, index: number): Uint8Array {
   const find = stealthFinds(wallet)[index - STEALTH_INDEX];
-  if (!find || !hasSeed(wallet)) throw new Error('not a stealth address of this wallet');
+  if (!find || !holdsKey(wallet)) throw new Error('not a stealth address of this wallet');
   const keys = stealthKeys(wallet.seed);
   const ephemeral = Uint8Array.from(find.ephemeralPubKey.slice(2).match(/../g) ?? [], (b) => parseInt(b, 16));
   const match = matchAnnouncement(keys, ephemeral);

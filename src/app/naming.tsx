@@ -13,7 +13,8 @@ import { Hold } from './hold.tsx';
 import { CopyButton, relayErrorText } from './home.tsx';
 import type { Dict } from './i18n.ts';
 import { rememberOwnName } from './ownname.ts';
-import { isSessionPassword, type Wallet } from './wallet.ts';
+import { cardConfirm } from './confirm.tsx';
+import { isSessionPassword, ownsKey, type Wallet } from './wallet.ts';
 
 /**
  * A name for the wallet's main address: "anna.base.eth". me7's service registers it in Base's
@@ -117,7 +118,7 @@ export function Naming({ t, wallet, onClose }: { t: Dict; wallet: Wallet; onClos
     }
   };
 
-  if (!(wallet.seed instanceof Uint8Array)) {
+  if (!ownsKey(wallet)) {
     return (
       <section class="panel">
         <h2 class="title">{n.title}</h2>
@@ -219,8 +220,9 @@ export function Naming({ t, wallet, onClose }: { t: Dict; wallet: Wallet; onClos
           </button>
           <button
             class="btn btn--accent"
-            onClick={() => {
+            onClick={async () => {
               if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+              if (!(await cardConfirm(wallet))) return setError(t.split.refused);
               setConfirm('');
               setError('');
               setStep('holding');

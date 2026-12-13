@@ -6,6 +6,7 @@ import { textsFor, type Rail } from './crosspay.tsx';
 import { Spinner } from './fx.tsx';
 import { CopyButton, relayErrorText } from './home.tsx';
 import type { Dict } from './i18n.ts';
+import { cardConfirm } from './confirm.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
 
 const money = (units: bigint) => {
@@ -58,6 +59,7 @@ export function CrossList({ t, wallet, rail }: { t: Dict; wallet: Wallet; rail: 
   const take = async () => {
     if (!taking?.pay || busy) return;
     if (!isSessionPassword(confirm)) return setSaid(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setSaid(t.split.refused);
     setBusy(true);
     setSaid('');
     try {

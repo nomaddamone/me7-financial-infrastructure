@@ -15,7 +15,7 @@ import { ASSETS, BASE_L1_RESERVE, evmOf, type AssetDef } from './assets.ts';
 import { sendEvmCall } from './evm-call.ts';
 import { announcePlan, sendPlan } from './home.tsx';
 import { markTold, quarantineOf } from './quarantine.ts';
-import { withEvmKey, withTronKey, type Wallet } from './wallet.ts';
+import { ownsKey, withEvmKey, withTronKey, type Wallet } from './wallet.ts';
 
 /**
  * Swapping a coin for a coin on another network, through the crossing service (NEAR Intents).
@@ -82,12 +82,12 @@ function worth(units: bigint, from: AssetDef, to: AssetDef, prices: UsdPrices): 
 export type BridgeWay = 'base' | 'eth' | 'tron' | 'own';
 
 /** Whether this wallet can give USDT on Tron for a coin on another network: the main networks, and a session that holds the key. */
-export const givesTron = (wallet: Wallet): boolean => NET.mode === 'mainnet' && wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+export const givesTron = (wallet: Wallet): boolean => NET.mode === 'mainnet' && ownsKey(wallet);
 const isTronUsdt = (a: AssetDef): boolean => a.kind === 'trc20' && a.contract === NET.tron.usdt;
 /** The coins on Tron that can be given in a swap between networks. */
 export const TRON_GIVABLE: readonly AssetDef[] = NET.mode === 'mainnet' ? ASSETS.filter(isTronUsdt) : [];
 export function bridgeWay(wallet: Wallet, from: AssetDef): BridgeWay {
-  const keyed = wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+  const keyed = ownsKey(wallet);
   if (keyed && NET.base && from.contract === NET.base.usdc) return 'base';
   if (isTronUsdt(from) && givesTron(wallet)) return 'tron';
   if (keyed && NET.mode === 'mainnet' && from.kind === 'erc20' && from.chain !== 'base' && !!from.contract && from.contract.toLowerCase() in ETH_GASLESS.tokens) return 'eth';

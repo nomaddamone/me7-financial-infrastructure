@@ -8,17 +8,28 @@ import {
   isGuessablePassword,
   KeyfileError,
   MAX_CARRIER_BYTES,
+  mnemonicToSeed,
+  newCardWords,
   normalizeMnemonic,
+  openKeyfile,
   openSecret,
+  openSplit,
   packKeyfile,
+  packSplitFile,
   phraseToEntropy,
   sealSecret,
+  sealSplit,
   secureRandomBytes,
+  splitSecret,
+  viewOf,
   wipe,
+  type View,
 } from '../core/index.ts';
+import { NET } from '../net/endpoints.ts';
+import { SplitFinish, splitShown } from './splitcard.tsx';
 import { Scramble, Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
-import { pickPositions, rememberPassword } from './wallet.ts';
+import { openView, pickPositions, rememberPassword, type Wallet } from './wallet.ts';
 import './auth.css';
 
 export interface Picked {
@@ -261,7 +272,7 @@ function Terms({ t, onAccept, onBack }: { t: Dict; onAccept: () => void; onBack:
   );
 }
 
-type RegisterStep = 'terms' | 'password' | 'carrier' | 'working' | 'download' | 'phrase' | 'verify' | 'confirm' | 'checking';
+type RegisterStep = 'terms' | 'kind' | 'card' | 'password' | 'carrier' | 'working' | 'download' | 'phrase' | 'verify' | 'confirm' | 'checking';
 
 /**
  * Create an account: password -> key file -> paper backup -> prove the saved file works.
@@ -272,15 +283,36 @@ export function Register({
   t,
   entropy,
   onDone,
+  onView,
   onBack,
 }: {
   t: Dict;
   entropy?: Uint8Array;
   onDone: (phrase: string) => void;
+  /** A wallet whose key is in two halves was made: the session opens with this page's half. */
+  onView?: (wallet: Wallet) => void;
   onBack: () => void;
 }) {
   const reissue = entropy !== undefined;
+  // A key in two halves is offered for a new wallet only, and for now only where the site was opened with ?split.
+  const offered = !reissue && onView !== undefined && splitShown();
+  const [kind, setKind] = useState<'whole' | 'split'>('whole');
+  // The two halves and the card's words, made once and used only if the key is to be kept in two.
+  const [cardWords] = useState(() => (offered ? newCardWords() : ''));
+  const [viewed, setViewed] = useState<Wallet | null>(null);
   const [secret] = useState(() => (entropy ? new Uint8Array(entropy) : generateEntropy(256)));
+  const [halves] = useState(() => (offered ? splitSecret(secret) : null));
+  const other = halves?.b ?? null;
+  const split = offered && kind === 'split' && halves !== null && other !== null;
+  const view = useMemo<View | null>(() => {
+    if (!split) return null;
+    const seed = mnemonicToSeed(entropyToPhrase(secret));
+    try {
+      return viewOf(seed, NET.btc.network);
+    } finally {
+      wipe(seed);
+    }
+  }, [split, secret]);
   const phrase = useMemo(() => entropyToPhrase(secret), [secret]);
   const words = useMemo(() => phrase.split(' '), [phrase]);
   const positions = useMemo(() => pickPositions(words.length, 3), [words]);
@@ -291,18 +323,27 @@ export function Register({
   const [saved, setSaved] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [answers, setAnswers] = useState<string[]>(['', '', '']);
+  const [cardAnswer, setCardAnswer] = useState('');
+  const cardAt = useMemo(() => pickPositions(6, 1)[0] ?? 0, []);
   const [wrong, setWrong] = useState(0);
   const [error, setError] = useState('');
   const [progress, onProgress] = useProgress();
 
   useEffect(() => () => wipe(secret), [secret]);
+  useEffect(
+    () => () => {
+      // The page's own half lives on in the session when the wallet was made; the other one is the service's now.
+      if (halves) wipe(halves.b);
+    },
+    [halves],
+  );
 
   const build = async (carrier?: Picked) => {
     setError('');
     setStep('working');
     try {
-      const blob = await sealSecret(secret, password, { onProgress });
-      const bytes = packKeyfile(blob, carrier?.bytes);
+      // A key in two halves: the file holds this page's half and what shows the account, never the secret itself.
+      const bytes = split && view ? packSplitFile(await sealSplit(halves.a, view, password, { onProgress }), carrier?.bytes) : packKeyfile(await sealSecret(secret, password, { onProgress }), carrier?.bytes);
       const id = [...secureRandomBytes(2)].map((b) => b.toString(16).padStart(2, '0')).join('');
       setFile({
         name: carrier ? carrier.name : `me7-${id}.me7key`,
@@ -322,6 +363,16 @@ export function Register({
     setError('');
     setStep('checking');
     try {
+      if (split && view) {
+        const got = await openSplit(picked.bytes, password, { onProgress });
+        const same = got !== null && got.half.every((v, i) => v === halves.a[i]);
+        if (!got || !same) throw new KeyfileError('not-a-keyfile', 'Different account');
+        rememberPassword(password);
+        // The file works. What is left is the card: until the other half is with the service under it, there is no wallet.
+        setViewed(openView(got.half, got.view));
+        setStep('card');
+        return;
+      }
       const got = await openSecret(findKeyBlob(picked.bytes), password, { onProgress });
       const same = got.length === secret.length && got.every((v, i) => v === secret[i]);
       wipe(got);
@@ -334,13 +385,44 @@ export function Register({
     }
   };
 
-  if (step === 'terms') return <Terms t={t} onBack={onBack} onAccept={() => setStep('password')} />;
+  if (step === 'terms') return <Terms t={t} onBack={onBack} onAccept={() => setStep(offered ? 'kind' : 'password')} />;
+  if (step === 'kind') {
+    const s = t.split;
+    return (
+      <section class="panel">
+        <h2 class="title">{s.kindTitle}</h2>
+        <p class="lead">{s.kindLead}</p>
+        <div class="seg seg--two" role="tablist">
+          <button class="seg-item" role="tab" aria-selected={kind === 'whole'} onClick={() => setKind('whole')}>
+            {s.kindWhole}
+            <span class="seg-net">{s.kindWholeSub}</span>
+          </button>
+          <button class="seg-item" role="tab" aria-selected={kind === 'split'} onClick={() => setKind('split')}>
+            {s.kindSplit}
+            <span class="seg-net">{s.kindSplitSub}</span>
+          </button>
+        </div>
+        <p class="note">{kind === 'split' ? s.kindSplitNote : s.kindWholeNote}</p>
+        <div class="row">
+          <button class="btn" onClick={() => setStep('terms')}>
+            {t.back}
+          </button>
+          <button class="btn btn--accent" onClick={() => setStep('password')}>
+            {t.next}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (step === 'card' && viewed && other && onView) {
+    return <SplitFinish t={t} wallet={viewed} other={other} words={cardWords} onDone={() => onView(viewed)} onBack={() => setStep('confirm')} />;
+  }
   if (step === 'password') {
     return (
       <PasswordStep
         t={t}
         title={reissue ? t.reissueTitle : t.regTitle}
-        onBack={reissue ? onBack : () => setStep('terms')}
+        onBack={reissue ? onBack : () => setStep(offered ? 'kind' : 'terms')}
         onDone={(pw) => {
           setPassword(pw);
           setStep('carrier');
@@ -416,6 +498,20 @@ export function Register({
           ))}
         </ol>
         <p class="note">{t.createRules}</p>
+        {split && (
+          <>
+            <h3 class="title">{t.split.cardWordsTitle}</h3>
+            <ol class={cls('seed', revealed && 'seed--open')}>
+              {cardWords.split(' ').map((w, i) => (
+                <li key={i}>
+                  <span class="seed-n">{String(i + 1).padStart(2, '0')}</span>
+                  {revealed ? <Scramble text={w} delay={(24 + i) * 45} /> : <span class="seed-mask">••••••</span>}
+                </li>
+              ))}
+            </ol>
+            <p class="note">{t.split.cardWordsLead}</p>
+          </>
+        )}
         <div class="row">
           <button class="btn" onClick={() => setStep('download')}>
             {t.back}
@@ -438,7 +534,8 @@ export function Register({
         autocomplete="off"
         onSubmit={(e) => {
           e.preventDefault();
-          if (positions.every((p, i) => normalizeMnemonic(answers[i] ?? '') === words[p])) setStep('confirm');
+          // With a key in two halves one of the card's words is asked for as well: they are written down or they are lost.
+          if (positions.every((p, i) => normalizeMnemonic(answers[i] ?? '') === words[p]) && (!split || normalizeMnemonic(cardAnswer) === cardWords.split(' ')[cardAt])) setStep('confirm');
           else setWrong((n) => n + 1);
         }}
       >
@@ -461,6 +558,14 @@ export function Register({
               />
             </label>
           ))}
+          {split && (
+            <label class="field">
+              <span class="field-label">
+                {t.split.cardWordLabel} {String(cardAt + 1).padStart(2, '0')}
+              </span>
+              <input class="input" type="text" autocapitalize="none" autocorrect="off" spellcheck={false} value={cardAnswer} onInput={(e) => setCardAnswer(e.currentTarget.value)} />
+            </label>
+          )}
         </div>
         {wrong > 0 && (
           <p class="alert" role="alert">
@@ -501,6 +606,7 @@ export function SignIn({
   t,
   initial,
   onDone,
+  onView,
   onRecover,
   onBack,
 }: {
@@ -508,6 +614,8 @@ export function SignIn({
   /** A file dropped on the start page. */
   initial?: Picked | null;
   onDone: (phrase: string) => void;
+  /** The file held one half of a key: the session opens for looking, and the card confirms what is signed. */
+  onView: (wallet: Wallet) => void;
   onRecover: (entropy: Uint8Array) => void;
   onBack: () => void;
 }) {
@@ -571,10 +679,11 @@ export function SignIn({
     setError('');
     setBusy(true);
     try {
-      const secret = await openSecret(findKeyBlob(picked.bytes), password, { onProgress });
-      const phrase = entropyToPhrase(secret);
-      wipe(secret);
+      const opened = await openKeyfile(picked.bytes, password, { onProgress });
       rememberPassword(password);
+      if (opened.kind === 'half') return onView(openView(opened.half, opened.view));
+      const phrase = entropyToPhrase(opened.secret);
+      wipe(opened.secret);
       onDone(phrase);
     } catch (err) {
       setError(errorText(t, err));

@@ -1,4 +1,5 @@
-import { openSync, sealSync, syncKeys, wipeSyncKeys } from '../core/sync.ts';
+import { openSync, sealSync, wipeSyncKeys } from '../core/sync.ts';
+import { syncKeysOf, type Wallet } from './wallet.ts';
 import { pullSync, pushSync } from '../net/sync.ts';
 import { loadAskedAll, mergeAsked, replaceAsked, sanitizeAsked, type Asked } from './requests.ts';
 
@@ -105,10 +106,11 @@ export function mergeContacts(theirs: readonly Contact[], mine: readonly Contact
  * Local changes with nothing newer on the server are simply stored. A wallet
  * without its seed in memory (there is none in a Ledger session) keeps its list local.
  */
-export async function syncContacts(wallet: { evm: string; seed?: Uint8Array }): Promise<'synced' | 'offline' | 'local'> {
-  if (!(wallet.seed instanceof Uint8Array) || wallet.seed.length !== 64) return 'local';
+export async function syncContacts(wallet: { evm: string; seed?: Uint8Array; split?: Wallet['split'] }): Promise<'synced' | 'offline' | 'local'> {
+  const keyed = wallet.seed instanceof Uint8Array && wallet.seed.length === 64;
+  if (!keyed && !wallet.split) return 'local';
   const owner = wallet.evm;
-  const keys = syncKeys(wallet.seed);
+  const keys = syncKeysOf({ seed: wallet.seed ?? new Uint8Array(0), ...(wallet.split ? { split: wallet.split } : {}) });
   try {
     // A second pass happens only when another device stored a version between the read and the write.
     for (let attempt = 0; attempt < 3; attempt++) {

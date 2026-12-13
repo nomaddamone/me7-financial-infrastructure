@@ -38,6 +38,34 @@ export {
   type TronRef,
 } from './tron.ts';
 export { vaultCode, vaultPassphrase } from './vault.ts';
+export {
+  branchKey,
+  btcAddressAt,
+  CARD_WORDS,
+  cardWordsProof,
+  newCardWords,
+  normalizeCardWords,
+  signSplit,
+  verifySplit,
+  evmAddressAt,
+  joinSecret,
+  openKeyfile,
+  openSplit,
+  packSplitFile,
+  sealSplit,
+  SPLIT_BLOB_BYTES,
+  splitAuth,
+  splitSecret,
+  tronAddressAt,
+  viewOf,
+  wipeView,
+  type Branch,
+  type Halves,
+  type OpenedHalf,
+  type OpenedKey,
+  type SplitAuth,
+  type View,
+} from './split.ts';
 export { decodeUint256, erc20BalanceOfData, erc20TransferData } from './erc20.ts';
 export {
   assembleEvmTransaction,

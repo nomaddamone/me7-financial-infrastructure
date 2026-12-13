@@ -9,6 +9,7 @@ import { SentFilm } from './hold.tsx';
 import { Spinner } from './fx.tsx';
 import { relayErrorText } from './home.tsx';
 import type { Dict } from './i18n.ts';
+import { cardConfirm } from './confirm.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
 
 const usdFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -71,6 +72,7 @@ export function Bridge({
   const run = async () => {
     if (!plan || !prices) return;
     if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     setStep('sending');

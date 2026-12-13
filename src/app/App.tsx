@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { wipe } from '../core/index.ts';
 import { readPayAskHash } from '../core/payrequest.ts';
 import { PayPage } from './paypage.tsx';
-import { ProbePage, readProbeHash } from './probe.tsx';
+import { ConfirmHost, ConfirmPage, readConfirmHash } from './confirm.tsx';
 import { Register, SignIn, type Picked } from './auth.tsx';
 import { coldAddress, ColdHome, LedgerConnect, type ColdSession } from './cold.tsx';
 import { Backdrop } from './fx.tsx';
@@ -45,9 +45,9 @@ export function App() {
       /* the link stays in the address bar, which changes nothing */
     }
   };
-  // The trial of confirming through the card: its link opens on its own page. What the link carried is taken out of the address bar at once.
-  const [probe, setProbe] = useState(() => {
-    const nonce = readProbeHash(location.hash);
+  // A confirmation asked through the card: its link opens on its own page. What the link carried is taken out of the address bar at once.
+  const [confirming, setConfirming] = useState(() => {
+    const nonce = readConfirmHash(location.hash);
     if (nonce) {
       try {
         history.replaceState(null, '', location.pathname);
@@ -85,6 +85,12 @@ export function App() {
   };
   const enter = (phrase: string) => {
     setWallet(openWallet(phrase));
+    forget();
+    setScreen('home');
+  };
+  /** A session that holds one half of its key: it shows the account, and the card confirms whatever is signed. */
+  const enterView = (opened: Wallet) => {
+    setWallet(opened);
     forget();
     setScreen('home');
   };
@@ -160,12 +166,12 @@ export function App() {
             <PayPage t={t} ask={asked} onLeave={leaveAsked} />
           </main>
         )}
-        {probe && !asked && (
+        {confirming && !asked && (
           <main class="screen">
-            <ProbePage nonce={probe} onLeave={() => setProbe(null)} />
+            <ConfirmPage t={t} nonce={confirming} onLeave={() => setConfirming(null)} />
           </main>
         )}
-        <main class="screen" key={screen} hidden={section !== 'finance' || !!asked || !!probe}>
+        <main class="screen" key={screen} hidden={section !== 'finance' || !!asked || !!confirming}>
           {screen === 'welcome' && (
             <Welcome
               t={t}
@@ -175,12 +181,13 @@ export function App() {
               onKeyFile={takeKeyFile}
             />
           )}
-          {screen === 'register' && <Register t={t} onDone={enter} onBack={exit} />}
+          {screen === 'register' && <Register t={t} onDone={enter} onView={enterView} onBack={exit} />}
           {screen === 'signin' && (
             <SignIn
               t={t}
               initial={dropped}
               onDone={enter}
+              onView={enterView}
               onBack={exit}
               onRecover={(entropy) => {
                 setRecovered(entropy);
@@ -200,6 +207,7 @@ export function App() {
             />
           )}
           {screen === 'home' && wallet && <Home t={t} wallet={wallet} onExit={exit} />}
+          {screen === 'home' && wallet?.split && <ConfirmHost t={t} />}
           {screen === 'ledger' && (
             <LedgerConnect
               t={t}

@@ -56,18 +56,5 @@ export async function lookPass(serial: string, token: string, again = false): Pr
 export const updatePass = (serial: string, token: string, ask: PassAsk): Promise<unknown> => call('/update', { serial, token, ...ask });
 export const removePass = (serial: string, token: string): Promise<unknown> => call('/remove', { serial, token });
 
-/** The trial of confirming through the card (see src/app/probe.tsx): ask for a link on the card, answer it from the page it opens, and see how it stands. */
-export async function askProbe(serial: string, token: string): Promise<{ nonce: string; phones: number }> {
-  const a = await call('/probe', { serial, token });
-  if (!secret(a.nonce) || typeof a.phones !== 'number') throw new PassError('down');
-  return { nonce: a.nonce, phones: a.phones };
-}
-export const answerProbe = (nonce: string): Promise<unknown> => call('/probed', { nonce });
-export async function lookProbe(serial: string, token: string): Promise<{ asked: number; opened: number }> {
-  const a = await call('/probe-look', { serial, token });
-  if (typeof a.asked !== 'number' || typeof a.opened !== 'number') throw new PassError('down');
-  return { asked: a.asked, opened: a.opened };
-}
-
 /** Where the browser goes to be handed the card. The ticket in it opens the download once and for a few minutes only. */
 export const passLink = (serial: string, ticket: string): string => `${GASLESS.path}/pass/get?s=${serial}&k=${ticket}`;

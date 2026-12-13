@@ -19,6 +19,7 @@ import { Bridge } from './bridge.tsx';
 import type { Dict } from './i18n.ts';
 import { CoinButton, CoinList } from './swapform.tsx';
 import { quarantineOf } from './quarantine.ts';
+import { cardConfirm } from './confirm.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
 
 /** Coins that can be swapped: those on a network the aggregator serves. */
@@ -235,6 +236,7 @@ export function Swap({
       setError(t.wrongPassword);
       return;
     }
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     setView('running');

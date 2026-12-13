@@ -68,6 +68,8 @@ export interface KdfOptions {
   kdf?: KdfParams;
   /** Called with a fraction 0..1 while the password is being stretched. */
   onProgress?: (fraction: number) => void;
+  /** The password already stretched with this blob's salt (see passwordKey), so that one stretching serves two tries. */
+  key?: CryptoKey;
 }
 
 /**
@@ -89,7 +91,8 @@ export function normalizePassword(password: string): string {
 const copy = (bytes: Uint8Array) => new Uint8Array(bytes);
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-async function deriveKey(password: string, salt: Uint8Array, kdf: KdfParams, onProgress?: (f: number) => void) {
+/** The password stretched into an encryption key. Exported for the split key (split.ts), which seals more than one thing under one stretching. */
+export async function passwordKey(password: string, salt: Uint8Array, kdf: KdfParams, onProgress?: (f: number) => void) {
   const pw = new TextEncoder().encode(normalizePassword(password));
   let raw: Uint8Array | undefined;
   try {
@@ -111,7 +114,7 @@ export async function sealSecret(secret: Uint8Array, password: string, opts: Kdf
   const kdf = opts.kdf ?? DEFAULT_KDF;
   const salt = secureRandomBytes(SALT_BYTES);
   const nonce = secureRandomBytes(NONCE_BYTES);
-  const key = await deriveKey(password, salt, kdf, opts.onProgress);
+  const key = await passwordKey(password, salt, kdf, opts.onProgress);
   const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: copy(nonce), additionalData: bound(kdf) }, key, copy(secret));
   const blob = new Uint8Array(BLOB_BYTES);
   blob.set(salt, 0);
@@ -124,7 +127,7 @@ export async function sealSecret(secret: Uint8Array, password: string, opts: Kdf
 export async function openSecret(blob: Uint8Array, password: string, opts: KdfOptions = {}): Promise<Uint8Array> {
   if (blob.length === BLOB_BYTES) {
     const kdf = opts.kdf ?? DEFAULT_KDF;
-    const key = await deriveKey(password, blob.subarray(0, SALT_BYTES), kdf, opts.onProgress);
+    const key = opts.key ?? (await passwordKey(password, blob.subarray(0, SALT_BYTES), kdf, opts.onProgress));
     try {
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: copy(blob.subarray(SALT_BYTES, SALT_BYTES + NONCE_BYTES)), additionalData: bound(kdf) }, key, copy(blob.subarray(SALT_BYTES + NONCE_BYTES)));
       return new Uint8Array(plain);
@@ -147,7 +150,7 @@ export async function openSecret(blob: Uint8Array, password: string, opts: KdfOp
   if (kdf.m < 8 || kdf.m > 1024 * 1024 || kdf.t < 1 || kdf.t > 16 || kdf.p < 1 || kdf.p > 4) {
     throw new KeyfileError('unsupported', 'Unsupported key file parameters');
   }
-  const key = await deriveKey(password, header.subarray(14, 30), kdf, opts.onProgress);
+  const key = await passwordKey(password, header.subarray(14, 30), kdf, opts.onProgress);
   try {
     const plain = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: header.subarray(30, 42), additionalData: header },

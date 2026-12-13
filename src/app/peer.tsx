@@ -29,6 +29,7 @@ import { BASE_L1_RESERVE } from './assets.ts';
 import { sendEvmCall } from './evm-call.ts';
 import { Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
+import { cardConfirm } from './confirm.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
 import './peer.css';
 
@@ -305,6 +306,7 @@ function Withdraw({ t, wallet, base, home }: { t: Dict; wallet: Wallet; base: Ba
       setError(t.wrongPassword);
       return;
     }
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     setWithFuel(draft.fuel !== null);

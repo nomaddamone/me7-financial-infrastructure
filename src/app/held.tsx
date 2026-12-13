@@ -7,6 +7,7 @@ import { CopyButton } from './home.tsx';
 import type { Dict } from './i18n.ts';
 import type { Quarantined } from './quarantine.ts';
 import { isOwnAddress, planSelfOut, sendSelfOut, type SelfOut } from './selfout.ts';
+import { cardConfirm } from './confirm.tsx';
 import { isSessionPassword, type Wallet } from './wallet.ts';
 
 const short = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
@@ -78,6 +79,7 @@ function SelfOutForm({ t, wallet, holding, onChanged }: { t: Dict; wallet: Walle
   const send = async () => {
     if (!plan?.tx) return;
     if (!isSessionPassword(confirm)) return setError(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setError(t.split.refused);
     setConfirm('');
     setError('');
     setBusy(true);
