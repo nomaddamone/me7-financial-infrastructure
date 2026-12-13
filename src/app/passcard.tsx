@@ -6,6 +6,7 @@ import { loadRotation, onRotation } from './addresses.ts';
 import type { Dict, Lang } from './i18n.ts';
 import { useOwnName } from './ownname.ts';
 import { keepPass, loadPass, passAddresses, passAsk, refreshPass, type KeptPass } from './passcard.ts';
+import { ProbeAsk, probeShown } from './probe.tsx';
 import type { Wallet } from './wallet.ts';
 import logo from './pass-art/logo.png';
 import stripEn from './pass-art/strip-en.png';
@@ -221,6 +222,7 @@ export function PassCard({ t, wallet }: { t: Dict; wallet: Wallet }) {
               </button>
             </div>
           )}
+          {probeShown() && <ProbeAsk kept={kept} />}
           {asking && (
             <>
               <p class="note">{p.removeNote}</p>

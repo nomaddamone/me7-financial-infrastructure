@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { wipe } from '../core/index.ts';
 import { readPayAskHash } from '../core/payrequest.ts';
 import { PayPage } from './paypage.tsx';
+import { ProbePage, readProbeHash } from './probe.tsx';
 import { Register, SignIn, type Picked } from './auth.tsx';
 import { coldAddress, ColdHome, LedgerConnect, type ColdSession } from './cold.tsx';
 import { Backdrop } from './fx.tsx';
@@ -44,6 +45,18 @@ export function App() {
       /* the link stays in the address bar, which changes nothing */
     }
   };
+  // The trial of confirming through the card: its link opens on its own page. What the link carried is taken out of the address bar at once.
+  const [probe, setProbe] = useState(() => {
+    const nonce = readProbeHash(location.hash);
+    if (nonce) {
+      try {
+        history.replaceState(null, '', location.pathname);
+      } catch {
+        /* the link stays in the address bar */
+      }
+    }
+    return nonce;
+  });
   // A session opened with a Ledger instead of a key file: the device signs, nothing secret is in the page.
   const [cold, setCold] = useState<ColdSession | null>(null);
   // Master secret recovered from the spare key, held only until a new key file is issued.
@@ -147,7 +160,12 @@ export function App() {
             <PayPage t={t} ask={asked} onLeave={leaveAsked} />
           </main>
         )}
-        <main class="screen" key={screen} hidden={section !== 'finance' || !!asked}>
+        {probe && !asked && (
+          <main class="screen">
+            <ProbePage nonce={probe} onLeave={() => setProbe(null)} />
+          </main>
+        )}
+        <main class="screen" key={screen} hidden={section !== 'finance' || !!asked || !!probe}>
           {screen === 'welcome' && (
             <Welcome
               t={t}
