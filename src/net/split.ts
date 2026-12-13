@@ -71,8 +71,8 @@ export interface Asked {
   phones: number;
 }
 /** Ask for a confirmation through the card. */
-export async function askSplit(auth: SplitAuth, kind: 'pay' | 'other'): Promise<Asked> {
-  const a = await signed(auth, 'ask', { kind });
+export async function askSplit(auth: SplitAuth, kind: 'pay' | 'other', box = ''): Promise<Asked> {
+  const a = await signed(auth, 'ask', { kind, box });
   if (typeof a.rid !== 'string' || typeof a.code !== 'string' || typeof a.phones !== 'number') throw new SplitError('down');
   return { rid: a.rid, code: a.code, phones: a.phones };
 }
@@ -104,5 +104,12 @@ export async function peekSplit(nonce: string): Promise<Peeked> {
   if (typeof a.rid !== 'string' || typeof a.code !== 'string' || typeof a.asked !== 'number') throw new SplitError('down');
   return { rid: a.rid, code: a.code, kind: a.kind === 'pay' ? 'pay' : 'other', asked: a.asked, answered: a.answered === true };
 }
-/** The button on the card's page. */
+/** The button on the card's page, when the page that asked is still there to carry on. */
 export const confirmSplit = (nonce: string): Promise<unknown> => post('/confirm', { nonce });
+/** The button on the card's page when it must carry on by itself: the half and the key to the note the asking page left. */
+export async function carrySplit(nonce: string): Promise<{ half: Uint8Array; box: Uint8Array }> {
+  const a = await post('/confirm', { nonce, carry: true });
+  if (typeof a.half !== 'string' || typeof a.box !== 'string' || !/^[0-9a-f]{64}$/.test(a.half) || !/^[0-9a-f]{64}$/.test(a.box)) throw new SplitError('down');
+  const bytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+  return { half: bytes(a.half), box: bytes(a.box) };
+}

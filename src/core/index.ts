@@ -52,6 +52,8 @@ export {
   openKeyfile,
   openSplit,
   packSplitFile,
+  packView,
+  unpackView,
   sealSplit,
   SPLIT_BLOB_BYTES,
   splitAuth,
