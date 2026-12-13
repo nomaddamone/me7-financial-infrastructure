@@ -124,8 +124,9 @@ export function Backdrop() {
 
     const resize = () => {
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      w = innerWidth;
-      h = innerHeight;
+      // The canvas's own size, not the window's: it is taller than the window where a browser's bar floats over the page.
+      w = canvas.clientWidth || innerWidth;
+      h = canvas.clientHeight || innerHeight;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

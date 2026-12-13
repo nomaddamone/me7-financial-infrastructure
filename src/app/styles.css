@@ -33,9 +33,13 @@ body {
 
 .backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
+  /* As tall as the screen with the browser's bars drawn in, so that it goes on under a bar that floats over the page
+     (Safari's, since iOS 26) instead of stopping at its edge. */
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
 }
