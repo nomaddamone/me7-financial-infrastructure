@@ -84,20 +84,41 @@ export function Backdrop() {
     const css = getComputedStyle(document.documentElement);
     const base = css.getPropertyValue('--glyph').trim() || '#999';
     const accent = css.getPropertyValue('--accent').trim() || '#fff';
+    // The page's own ground, which the canvas is painted with, and the colour one step brighter than it.
+    const ground = css.getPropertyValue('--bg').trim() || '#0e0e0e';
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, 0, 1, 1);
+    const [gr = 14, gg = 14, gb = 14] = ctx.getImageData(0, 0, 1, 1).data;
+    const over = `rgb(${Math.min(255, gr + 1)} ${Math.min(255, gg + 1)} ${Math.min(255, gb + 1)})`;
     let w = 0;
     let h = 0;
     let time = Math.random() * 100;
     let raf = 0;
     let last = 0;
+    let frames = 0;
     let dots = new Float32Array(0);
 
     const draw = () => {
       // Fade what is already there, then extend every trail by one short segment.
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.globalAlpha = 0.05;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.05;
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, 0, w, h);
+      // Fading by a share never ends: a colour holds only whole steps of brightness, and a twentieth of the last few
+      // steps rounds to nothing, so every trail would leave a faint grey line for good and the page would turn grey.
+      // So every third frame also takes one whole step off whatever is still brighter than the ground: lifted to one
+      // step over the ground where it is lower, then one step taken off everywhere. Every third, not every one, so
+      // that the trails one can see keep their length.
+      ctx.globalAlpha = 1;
+      if (++frames % 3 === 0) {
+        ctx.globalCompositeOperation = 'lighten';
+        ctx.fillStyle = over;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'difference';
+        ctx.fillStyle = '#010101';
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'source-over';
+      }
       ctx.lineWidth = 1.1;
       // Two passes so every seventh particle can be stroked in the accent colour.
       for (let pass = 0; pass < 2; pass++) {
@@ -130,6 +151,8 @@ export function Backdrop() {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, 0, w, h);
       const count = Math.min(1400, Math.floor((w * h) / 900));
       dots = new Float32Array(count * 2);
       for (let i = 0; i < count; i++) {
