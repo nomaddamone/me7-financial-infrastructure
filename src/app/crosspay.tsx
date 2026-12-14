@@ -11,7 +11,7 @@ import { fetchEthGasTerms, fetchRelayPricing, fetchTronQuote } from '../net/rela
 import { fetchTrc20Frozen } from '../net/tron.ts';
 import { loadRotation } from './addresses.ts';
 import { ASSETS, type AssetDef } from './assets.ts';
-import { crossingBalance, dropCrossing, freshEthAddress, freshTronAddress, payOnward, planOnward, saveCrossing, type Crossing, type OnwardPayment } from './crossing.ts';
+import { crossingBalance, dropCrossing, forgetOneTime, freshEthAddress, freshTronAddress, payOnward, planOnward, saveCrossing, takeBack, type Crossing, type OneTime, type OnwardPayment } from './crossing.ts';
 import { SentFilm, WorkingFilm } from './hold.tsx';
 import { Spinner } from './fx.tsx';
 import { Hold } from './hold.tsx';
@@ -92,7 +92,7 @@ interface Reviewed {
   seconds: number;
 }
 
-type Phase = 'cross' | 'paying' | 'short' | 'payError' | 'done' | 'refunded' | 'failed' | 'unsent';
+type Phase = 'cross' | 'paying' | 'short' | 'payError' | 'done' | 'refunded' | 'failed' | 'unsent' | 'cancel' | 'cancelled';
 
 /**
  * USDT on Tron paid out of USDC on Base, by way of a Tron address used once. Two halves: the USDC
@@ -105,6 +105,7 @@ export function CrossPay({
   initialTo = '',
   initialAmount = '',
   resume,
+  cancel = false,
   rail: asked,
   onPlain,
   onClose,
@@ -114,6 +115,8 @@ export function CrossPay({
   initialTo?: string;
   initialAmount?: string;
   resume?: Crossing;
+  /** With `resume`: the screen opens on giving the payment up, not on finishing it. */
+  cancel?: boolean;
   /** Which coin and network the recipient is paid on; USDT on Tron unless said, or whatever the payment resumed was. */
   rail?: Rail;
   /** Back to the ordinary transfer; absent when the screen was opened on an unfinished crossing. */
@@ -135,7 +138,10 @@ export function CrossPay({
   const [totals, setTotals] = useState<Record<Pocket, bigint> | null>(null);
   const [mixOk, setMixOk] = useState('');
   const [crossing, setCrossing] = useState<Crossing | null>(resume ?? null);
-  const [phase, setPhase] = useState<Phase>('cross');
+  const [phase, setPhase] = useState<Phase>(resume && cancel ? 'cancel' : 'cross');
+  // Giving the payment up: what the one-time address holds and what taking it back would come to. Null while it is asked.
+  const [back, setBack] = useState<{ one: OneTime; pay: OnwardPayment | null } | null>(null);
+  const [backBusy, setBackBusy] = useState(false);
   const [arrived, setArrived] = useState(false);
   const [onward, setOnward] = useState<OnwardPayment | null>(null);
   const [why, setWhy] = useState('');
@@ -298,6 +304,7 @@ export function CrossPay({
       const payTx = await payOnward(wallet, c, pay);
       const paid: Crossing = { ...c, stage: 'paid', payTx, amount: pay.amount.toString() };
       saveCrossing(wallet, paid);
+      forgetOneTime(wallet, c.address);
       setCrossing(paid);
       setPhase('done');
     } catch (err) {
@@ -305,6 +312,49 @@ export function CrossPay({
       setPhase('payError');
     } finally {
       busy.current = false;
+    }
+  };
+
+  // Giving the payment up: the address is read, and the way back to the main address is priced.
+  useEffect(() => {
+    if (step !== 'working' || !crossing || phase !== 'cancel') return;
+    let live = true;
+    setBack(null);
+    setWhy('');
+    setConfirm('');
+    void (async () => {
+      try {
+        const held = await crossingBalance(crossing);
+        const one: OneTime = { index: crossing.index, address: crossing.address, held, crossing, ...(crossing.net === 'eth' ? { net: 'eth' as const, token: crossing.token ?? '' } : {}) };
+        const pay = held > 0n ? await planOnward(takeBack(wallet, one)) : null;
+        if (live) setBack({ one, pay });
+      } catch (err) {
+        if (live) setWhy(relayErrorText(t, err));
+      }
+    })();
+    return () => void (live = false);
+  }, [step, crossing?.id, phase]);
+  const closeCancelled = (c: Crossing) => {
+    const closed: Crossing = { ...c, stage: 'cancelled' };
+    saveCrossing(wallet, closed);
+    setCrossing(closed);
+    setPhase('cancelled');
+  };
+  const takeItBack = async (c: Crossing) => {
+    if (!back?.pay || backBusy) return;
+    if (!isSessionPassword(confirm)) return setWhy(t.wrongPassword);
+    if (!(await cardConfirm(wallet))) return setWhy(t.split.refused);
+    setBackBusy(true);
+    setWhy('');
+    try {
+      await payOnward(wallet, takeBack(wallet, back.one), back.pay);
+      forgetOneTime(wallet, c.address);
+      closeCancelled(c);
+    } catch (err) {
+      setWhy(relayErrorText(t, err));
+    } finally {
+      setBackBusy(false);
+      setConfirm('');
     }
   };
 
@@ -363,16 +413,63 @@ export function CrossPay({
     );
   }
 
+  if (step === 'working' && crossing && phase === 'cancel') {
+    const pay = back?.pay ?? null;
+    return (
+      <section class="panel hold">
+        <h2 class="title">{x.cancelTitle}</h2>
+        {!back && !why && (
+          <p class="dim" role="status">
+            <Spinner />
+          </p>
+        )}
+        {back && !pay && <p class="note">{x.cancelWait}</p>}
+        {back && pay && pay.amount <= 0n && <p class="note">{x.cancelNothing.replace('{held}', money(back.one.held)).replace('{fee}', money(pay.fee))}</p>}
+        {back && pay && pay.amount > 0n && (
+          <>
+            <p class="lead">{x.cancelQuote.replace('{get}', money(pay.amount)).replace('{fee}', money(pay.fee))}</p>
+            <label class="field">
+              <span class="field-label">{t.confirmPassword}</span>
+              <input class="input" type="password" autocomplete="off" value={confirm} onInput={(e) => setConfirm(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void takeItBack(crossing)} />
+            </label>
+          </>
+        )}
+        {why && (
+          <p class="alert" role="alert">
+            {why}
+          </p>
+        )}
+        <div class="row">
+          <button class="btn" disabled={backBusy} onClick={() => (cancel ? onClose(false) : (setWhy(''), setPhase('cross')))}>
+            {t.back}
+          </button>
+          {back && pay && pay.amount > 0n && (
+            <button class="btn btn--accent" disabled={backBusy} onClick={() => void takeItBack(crossing)}>
+              {backBusy ? <Spinner /> : x.cancel}
+            </button>
+          )}
+          {back && pay && pay.amount <= 0n && (
+            <button class="btn btn--accent" onClick={() => closeCancelled(crossing)}>
+              {x.forget}
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   if (step === 'working' && crossing) {
     const got = arrived || phase === 'done' || phase === 'paying' || phase === 'short' || phase === 'payError';
-    const final = phase === 'done' || phase === 'refunded' || phase === 'unsent';
+    const final = phase === 'done' || phase === 'refunded' || phase === 'unsent' || phase === 'cancelled';
+    // The money is on the one-time address and has not gone on: the payment can still be given up.
+    const stuck = phase === 'short' || phase === 'payError';
     return (
       <section class="panel hold">
         {/* The film says where things stand: the name while the payment is on its way, the tick once the recipient has it. */}
         {phase === 'done' ? <SentFilm key="done" /> : phase === 'cross' || phase === 'paying' ? <WorkingFilm key="working" /> : null}
-        <h2 class="title">{phase === 'done' ? x.sentTitle : x.workingTitle}</h2>
+        <h2 class="title">{phase === 'done' ? x.sentTitle : phase === 'cancelled' ? x.cancelTitle : x.workingTitle}</h2>
         <p class="lead">
-          {phase === 'done' ? x.sentLead.replace('{sum}', money(BigInt(crossing.amount))).replace('{to}', `${crossing.to.slice(0, 8)}…${crossing.to.slice(-6)}`) : phase === 'paying' ? x.step3 : got ? x.step2done : x.step2}{' '}
+          {phase === 'cancelled' ? x.cancelled : phase === 'done' ? x.sentLead.replace('{sum}', money(BigInt(crossing.amount))).replace('{to}', `${crossing.to.slice(0, 8)}…${crossing.to.slice(-6)}`) : phase === 'paying' ? x.step3 : got ? x.step2done : x.step2}{' '}
           {(phase === 'cross' || phase === 'paying') && <Spinner />}
         </p>
         {phase === 'done' && crossing.payTx && (
@@ -420,10 +517,22 @@ export function CrossPay({
               {x.forget}
             </button>
           )}
-          <button class={cls('btn', final && phase !== 'unsent' && 'btn--accent')} onClick={() => onClose(phase === 'done')}>
-            {final ? t.done : x.later}
-          </button>
+          {stuck && (
+            <button class="btn" onClick={() => setPhase('cancel')}>
+              {x.cancel}
+            </button>
+          )}
+          {!stuck && (
+            <button class={cls('btn', final && phase !== 'unsent' && 'btn--accent')} onClick={() => onClose(phase === 'done' || phase === 'cancelled')}>
+              {final ? t.done : x.later}
+            </button>
+          )}
         </div>
+        {stuck && (
+          <button class="linklike" onClick={() => onClose(false)}>
+            {x.later}
+          </button>
+        )}
         {!final && phase !== 'cross' && phase !== 'paying' && <p class="note">{x.laterNote}</p>}
       </section>
     );

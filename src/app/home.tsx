@@ -65,7 +65,7 @@ import { Hold } from './hold.tsx';
 import { Naming } from './naming.tsx';
 import { CrossPay, railFor, railOfCrossing, type Rail } from './crosspay.tsx';
 import { CrossList } from './crosslist.tsx';
-import { openCrossings, type Crossing } from './crossing.ts';
+import { heldAside, openCrossings, type Crossing } from './crossing.ts';
 import { AmlCheck } from './aml.tsx';
 import { HeldNote } from './held.tsx';
 import { markTold, quarantined, quarantineOf, syncQuarantine, type Quarantined } from './quarantine.ts';
@@ -2398,11 +2398,12 @@ async function loadBalance(a: AssetDef, wallet: Wallet): Promise<{ units: bigint
     case 'erc20':
       // USDC on Base is one balance spread over the wallet's receiving addresses.
       if (isRotated(a)) return { units: (await loadRotation(wallet)).total, node: '', pending: 0n };
-      return { units: await fetchErc20Balance(evmOf(a).rpc, a.contract ?? '', wallet.evm), node: '', pending: 0n };
+      // With what a payment left unfinished holds on a one-time address: it is the wallet's money too.
+      return { units: (await fetchErc20Balance(evmOf(a).rpc, a.contract ?? '', wallet.evm)) + (railFor(wallet, a) ? await heldAside(wallet, a.contract ?? '') : 0n), node: '', pending: 0n };
     case 'trx':
       return { units: (await fetchTronAccount(NET.tron.nodes, wallet.tron)).balance, node: hostOf(NET.tron.nodes[0] ?? ''), pending: 0n };
     case 'trc20':
-      return { units: await fetchTrc20Balance(NET.tron.nodes, a.contract ?? '', wallet.tron), node: '', pending: 0n };
+      return { units: (await fetchTrc20Balance(NET.tron.nodes, a.contract ?? '', wallet.tron)) + (railFor(wallet, a) ? await heldAside(wallet) : 0n), node: '', pending: 0n };
   }
 }
 
@@ -2443,6 +2444,8 @@ function Pocket({
   const [balances, setBalances] = useState<Balances>({});
   // A payment of USDT out of USDC that was cut short: it is offered again until it is finished.
   const [unfinished, setUnfinished] = useState<Crossing | null>(() => openCrossings(wallet)[0] ?? null);
+  // The unfinished payment was opened to be given up, not finished.
+  const [giveUp, setGiveUp] = useState(false);
   const [pending, setPending] = useState(0n);
   // How much of the USDC on Base came by the stealth code: shown under the one balance.
   const [stealthPart, setStealthPart] = useState(0n);
@@ -2597,7 +2600,9 @@ function Pocket({
         t={t}
         wallet={wallet}
         resume={unfinished}
+        cancel={giveUp}
         onClose={(sent) => {
+          setGiveUp(false);
           setUnfinished(openCrossings(wallet)[0] ?? null);
           setView('main');
           if (sent) void refresh();
@@ -2782,8 +2787,11 @@ function Pocket({
         {unfinished && (
           <p class="alert cross-banner">
             {t.cross.banner.replace('USDT', railOfCrossing(unfinished).coin).replace('{sum}', formatUnits(BigInt(unfinished.amount), 6, 2)).replace('{to}', shortAddress(unfinished.to))}{' '}
-            <button class="linklike" onClick={() => setView('cross')}>
+            <button class="linklike" onClick={() => (setGiveUp(false), setView('cross'))}>
               {t.cross.resume}
+            </button>{' '}
+            <button class="linklike" onClick={() => (setGiveUp(true), setView('cross'))}>
+              {t.cross.cancelShort}
             </button>
           </p>
         )}

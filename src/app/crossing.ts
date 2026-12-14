@@ -1,7 +1,7 @@
 import { buildEthGasPair, type EthGasTerms } from '../core/ethgas.ts';
 import { deriveKey, evmAddressFromPrivateKey, evmOneTimePath, signEvmTransaction, tronAddressFromPrivateKey, tronPath, wipe } from '../core/index.ts';
 import { buildTrc20Transfer, signTronTransaction, tronRef } from '../core/tron.ts';
-import { NET, TRON_GASLESS } from '../net/endpoints.ts';
+import { CROSS, NET, TRON_GASLESS } from '../net/endpoints.ts';
 import { fetchEthGasTerms, fetchTronQuote, relayEthSend, relayTronSend } from '../net/relay.ts';
 import { evmRpc, fetchErc20Balance } from '../net/send.ts';
 import { fetchTrc20Balance, fetchTronAccount, fetchTronBlock } from '../net/tron.ts';
@@ -34,8 +34,11 @@ export interface Crossing {
   /** Unix milliseconds: when it was started, and when the service must have delivered or refunded. */
   started: number;
   deadline: number;
-  /** 'open' until the last payment is made; 'paid' and 'refunded' are final. */
-  stage: 'open' | 'paid' | 'refunded';
+  /**
+   * 'open' until the last payment is made; the rest are final. 'cancelled': the user gave the payment up after
+   * the money had reached the one-time address, and took it back to the main address (or left what was not worth moving).
+   */
+  stage: 'open' | 'paid' | 'refunded' | 'cancelled';
   /** The id of the Tron transaction that paid the recipient. */
   payTx: string;
   /**
@@ -66,7 +69,7 @@ function read(wallet: Wallet): Store {
     if (!raw || typeof raw.next !== 'number' || !Array.isArray(raw.list)) return { next: 1, list: [] };
     const list = raw.list.filter(
       (c): c is Crossing =>
-        !!c && isText(c.id) && Number.isSafeInteger(c.index) && c.index >= (c.net === 'eth' ? 0 : 1) && (c.net === undefined || (c.net === 'eth' && isText(c.token))) && isText(c.address) && isText(c.to) && /^[0-9]+$/.test(c.amount) && /^[0-9]+$/.test(c.budget) && isText(c.deposit) && isText(c.baseTx) && isText(c.payTx) && (c.stage === 'open' || c.stage === 'paid' || c.stage === 'refunded'),
+        !!c && isText(c.id) && Number.isSafeInteger(c.index) && c.index >= (c.net === 'eth' ? 0 : 1) && (c.net === undefined || (c.net === 'eth' && isText(c.token))) && isText(c.address) && isText(c.to) && /^[0-9]+$/.test(c.amount) && /^[0-9]+$/.test(c.budget) && isText(c.deposit) && isText(c.baseTx) && isText(c.payTx) && (c.stage === 'open' || c.stage === 'paid' || c.stage === 'refunded' || c.stage === 'cancelled'),
     );
     return { next: Math.max(1, Math.floor(raw.next)), ...(typeof raw.nextEth === 'number' && raw.nextEth >= 0 ? { nextEth: Math.floor(raw.nextEth) } : {}), list };
   } catch {
@@ -264,6 +267,43 @@ export function oneTimeAddresses(wallet: Wallet, fresh = false): Promise<OneTime
   found.set(key, { at: Date.now(), run });
   run.catch(() => found.delete(key));
   return run;
+}
+
+const moved = new Map<string, number>();
+/**
+ * Money has just been sent off one of the wallet's one-time addresses: the searches kept for the wallet are
+ * dropped, and for ten minutes that address is not counted as holding anything, because the chain may still
+ * show the money there while the same money is already counted where it went.
+ */
+export function forgetOneTime(wallet: Wallet, address: string): void {
+  moved.set(address.toLowerCase(), Date.now() + 600_000);
+  for (const key of [...found.keys()]) if (key.startsWith(storeKey(wallet))) found.delete(key);
+}
+const justMoved = (address: string): boolean => (moved.get(address.toLowerCase()) ?? 0) > Date.now();
+
+const aside = new Map<string, { at: number; run: Promise<OneTime[]> | undefined; sum: bigint }>();
+/**
+ * How much of a coin sits on the wallet's one-time addresses and is worth taking back (USDT on Tron, or `ethToken`
+ * on Ethereum). It is the wallet's money, and a payment left unfinished leaves it there, so the balance counts it.
+ * The search walks the addresses one by one and may be slow: an answer is waited for a short while only, and until
+ * it comes the last known sum stands. The same search is not asked for more often than every five minutes.
+ */
+export async function heldAside(wallet: Wallet, ethToken?: string): Promise<bigint> {
+  if (!hasSeed(wallet)) return 0n;
+  const key = ethToken ? `${storeKey(wallet)}:eth:${ethToken.toLowerCase()}` : storeKey(wallet);
+  const memo = aside.get(key);
+  if (memo && Date.now() - memo.at < 300_000 && found.get(key)?.run === memo.run) return memo.sum;
+  const run = ethToken ? oneTimeEthAddresses(wallet, ethToken) : oneTimeAddresses(wallet);
+  const sum = run.then(
+    (list) => {
+      const total = list.reduce((all, one) => (one.held >= CROSS.showFrom && !justMoved(one.address) ? all + one.held : all), 0n);
+      aside.set(key, { at: Date.now(), run: found.get(key)?.run, sum: total });
+      return total;
+    },
+    () => null,
+  );
+  const got = await Promise.race([sum, new Promise<null>((done) => setTimeout(() => done(null), 2500))]);
+  return got ?? aside.get(key)?.sum ?? 0n;
 }
 
 /**

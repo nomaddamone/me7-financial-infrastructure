@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropCrossing, loadCrossings, oneTimeAddresses, openCrossings, saveCrossing, takeBack, tronAddressAt, type Crossing } from '../src/app/crossing.ts';
+import { dropCrossing, forgetOneTime, heldAside, loadCrossings, oneTimeAddresses, openCrossings, saveCrossing, takeBack, tronAddressAt, type Crossing } from '../src/app/crossing.ts';
 import { openWallet } from '../src/app/wallet.ts';
 
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -99,6 +99,21 @@ describe("the wallet's one-time Tron addresses", () => {
     expect(list.map((o) => [o.index, o.held, o.crossing?.to])).toEqual([[1, 190_000n, 'TKHuVq1oKVruCGLvqVexFs6dawKv6fQgFs']]);
     // Taking a remainder back is a payment of all of it to the wallet's own main address, with no crossing named.
     expect(takeBack(mine, list[0]!)).toMatchObject({ index: 1, address: at(1), to: mine.tron, amount: '190000', deposit: '' });
+  });
+
+  it('are counted in the balance when they hold what is worth taking back, and not once the money has been sent off', async () => {
+    // A payment left unfinished holds 50 USDT on number 1; number 2 holds cents left after a payment.
+    const mine = { ...openWallet(MNEMONIC), evm: '0x4444444444444444444444444444444444444444' };
+    saveCrossing(mine, crossing());
+    nodes({ [at(1)]: 50_000_000n, [at(2)]: 265_063n }, [at(1), at(2)]);
+    expect(await heldAside(mine)).toBe(50_000_000n);
+    // The record of a payment that was given up is kept, and it is no longer under way.
+    saveCrossing(mine, crossing({ stage: 'cancelled' }));
+    expect(openCrossings(mine)).toEqual([]);
+    expect(loadCrossings(mine).map((c) => c.stage)).toEqual(['cancelled']);
+    // The money was sent to the main address: the chain may still show it on number 1, and it is not counted twice.
+    forgetOneTime(mine, at(1));
+    expect(await heldAside(mine)).toBe(0n);
   });
 
   it('are none for a session without the seed', async () => {

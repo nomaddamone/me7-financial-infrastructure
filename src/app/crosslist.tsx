@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { formatUnits } from '../net/balances.ts';
 import { CROSS } from '../net/endpoints.ts';
-import { oneTimeAddresses, oneTimeEthAddresses, payOnward, planOnward, takeBack, type OneTime, type OnwardPayment } from './crossing.ts';
+import { forgetOneTime, oneTimeAddresses, oneTimeEthAddresses, payOnward, planOnward, takeBack, type OneTime, type OnwardPayment } from './crossing.ts';
 import { textsFor, type Rail } from './crosspay.tsx';
 import { Spinner } from './fx.tsx';
 import { CopyButton, relayErrorText } from './home.tsx';
@@ -29,7 +29,8 @@ export function CrossList({ t, wallet, rail }: { t: Dict; wallet: Wallet; rail: 
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
-  const [showAll, setShowAll] = useState(false);
+  // Open from the start: money on these addresses is in the balance, and this is where it is taken back.
+  const [showAll, setShowAll] = useState(true);
 
   const load = (fresh = false) =>
     (rail.net === 'eth' ? oneTimeEthAddresses(wallet, rail.token, fresh) : oneTimeAddresses(wallet, fresh)).then(
@@ -64,6 +65,7 @@ export function CrossList({ t, wallet, rail }: { t: Dict; wallet: Wallet; rail: 
     setSaid('');
     try {
       await payOnward(wallet, takeBack(wallet, taking.one), taking.pay);
+      forgetOneTime(wallet, taking.one.address);
       setTaking(null);
       setSaid(x.sweepDone);
       void load(true);
@@ -98,6 +100,7 @@ export function CrossList({ t, wallet, rail }: { t: Dict; wallet: Wallet; rail: 
               </li>
             ))}
           </ul>
+          <p class="note">{x.asideNote.replace('{sum}', money(list.reduce((all, one) => all + one.held, 0n)))}</p>
           <p class="note">{x.listLead}</p>
           {worth && !taking && (
             <button class="btn" onClick={() => void open(worth)}>
