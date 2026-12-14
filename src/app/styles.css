@@ -212,11 +212,12 @@ body {
   text-decoration: none;
   color: var(--fg);
   background: transparent;
-  border: 1px solid var(--fg);
+  /* The edge is barely there: a button is told by its brackets and its place, and the backdrop shows through it. */
+  border: 1px solid rgb(244 244 244 / 0.12);
   border-radius: 2px;
   padding: 10px 12px;
   cursor: pointer;
-  transition: background-color 0.12s, color 0.12s, letter-spacing 0.2s, transform 0.06s;
+  transition: background-color 0.15s, transform 0.06s;
 }
 .btn::before {
   content: '[ ';
@@ -227,12 +228,11 @@ body {
   opacity: 0.55;
 }
 .btn:hover:not(:disabled) {
-  background: var(--fg);
-  color: var(--bg);
-  letter-spacing: 0.06em;
+  background: rgb(255 255 255 / 0.1);
 }
 .btn:active:not(:disabled) {
-  transform: translateY(1px) scale(0.99);
+  background: transparent;
+  transform: translateY(1px);
 }
 .btn:focus-visible,
 .link:focus-visible,
@@ -240,13 +240,13 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The main button of a pair has the brighter edge. */
 .btn--accent {
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: rgb(244 244 244 / 0.4);
 }
 .btn--accent:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--bg);
+  background: rgb(255 255 255 / 0.14);
 }
 .btn:disabled {
   color: var(--dim);
