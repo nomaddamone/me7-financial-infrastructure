@@ -67,7 +67,9 @@ body {
   align-items: center;
   gap: 10px;
   padding-bottom: 12px;
+  /* The line under the header fades away towards the edges. */
   border-bottom: 1px solid var(--line);
+  border-image: linear-gradient(90deg, transparent 5%, var(--line) 35%, var(--line) 65%, transparent 95%) 1;
   margin-bottom: 20px;
 }
 .brand {
