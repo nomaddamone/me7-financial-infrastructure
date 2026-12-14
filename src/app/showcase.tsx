@@ -188,6 +188,12 @@ const FILMS: Record<string, readonly Draw[]> = {
     (c) => (box(c, 70, 22, 100, 106), line(c, [86, 48, 154, 48], 4), line(c, [86, 70, 138, 70], 4), line(c, [86, 92, 146, 92], 4)),
     (c) => (box(c, 70, 22, 100, 106), text(c, '1', 120, 76, 44), text(c, 'risk', 120, 112, 15)),
   ],
+  // The key in two halves: the halves apart, the card that confirms, the key whole.
+  splitkey: [
+    (c) => (ring(c, 76, 75, 13, 6), line(c, [89, 75, 106, 75], 6), line(c, [134, 75, 166, 75, 166, 87], 6), line(c, [150, 75, 150, 89], 6)),
+    (c) => (box(c, 44, 26, 152, 98), text(c, 'me7', 120, 68, 24), box(c, 72, 86, 96, 26), text(c, 'confirm', 120, 105, 13)),
+    (c) => (key(c, 114, 75), ring(c, 120, 75, 62, 4)),
+  ],
   // The card in Apple Wallet: a card, the balance on it, a notice that money has come.
   walletcard: [
     (c) => (box(c, 44, 26, 152, 98), text(c, 'me7', 120, 86, 34)),

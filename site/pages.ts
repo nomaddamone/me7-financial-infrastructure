@@ -485,6 +485,103 @@ export const PAGES: Page[] = [
     },
   },
   {
+    id: 'splitkey',
+    en: {
+      slug: 'split-key-wallet',
+      title: 'A wallet key in two halves, confirmed on your iPhone — me7',
+      description: 'A key kept as two halves: one in your key file, one with the me7 service. File and password only show the wallet; a transfer needs a tap on the card in Apple Wallet.',
+      h1: 'A key in two halves',
+      lead: 'With an ordinary wallet, whoever gets the key file and its password gets the money. me7 can keep the key as two halves, so that a stolen file and password only show the wallet, and every transfer has to be confirmed on your iPhone.',
+      card: 'A stolen file and password only show the wallet. A transfer is confirmed on the iPhone.',
+      sections: [
+        {
+          h: 'How it works',
+          p: [
+            'When the wallet is made you choose what the key will be: whole, or in two halves. In two halves, one half lies in your key file under the password and the other is kept by the me7 service. Neither half opens anything by itself.',
+            'The file and the password open the wallet for looking: balances, addresses, history. To transfer, the wallet asks the service for the other half, and the service hands it over only after you press “Confirm” on the back of the me7 card in Apple Wallet on your iPhone. The half is given for that one transfer.',
+            'The wallet shows a four-digit code while it waits, and the same code stands on the card above the word “Confirm”. If the codes differ, the request is not yours.',
+          ],
+        },
+        {
+          h: 'What the service knows, and what it does not',
+          list: [
+            'It keeps one half of the key. A half is not a key: the service cannot move your money with it.',
+            'It knows your main address and its USDC balance, to show them on the card, and the time each confirmation is asked.',
+            'It is not told the amount or the recipient: the card carries only the code of the request and the time.',
+            'Every request to the service is signed by your wallet, so nobody else can ask for your half.',
+          ],
+        },
+        {
+          h: 'If something is lost',
+          list: [
+            'A new phone, or the card was removed: the card is made anew from the six card words you wrote down under the 24 words. The old card stops working.',
+            'The card and its six words are both lost, or the service is out of reach: the wallet is restored from the 24 words, as any me7 wallet is.',
+            'The 24 words are the whole key. Keep them as carefully as before: whoever has them needs neither the file nor the card.',
+          ],
+        },
+        {
+          h: 'What it costs you',
+          p: [
+            'An iPhone with Apple Wallet is needed, and the kind of key is chosen once, when the wallet is made. Every transfer takes one more step. And you rely on the me7 service to be there when you transfer; if it is not, the 24 words still open everything.',
+          ],
+        },
+      ],
+      faq: [
+        { q: 'Can me7 move my money with its half?', a: 'No. A half of the key opens nothing. The other half is in your key file under your password, and the service never has it.' },
+        { q: 'What does a thief get with my file and password?', a: 'A look at the wallet: balances and addresses. To transfer, the thief would also need your unlocked iPhone with the card.' },
+        { q: 'Can I switch an existing wallet to a key in two halves?', a: 'No. The choice is made when the wallet is created. An existing wallet keeps its whole key.' },
+        { q: 'Does the card work on Android?', a: 'No. The confirming card lives in Apple Wallet on the iPhone.' },
+      ],
+    },
+    ru: {
+      slug: 'klyuch-iz-dvuh-polovin',
+      title: 'Ключ из двух половин: перевод подтверждается на iPhone — me7',
+      description: 'Ключ хранится двумя половинами: в вашем файле и в сервисе me7. Файл с паролем только показывает кошелёк; перевод подтверждается на карточке в Apple Wallet.',
+      h1: 'Ключ из двух половин',
+      lead: 'В обычном кошельке тот, кто получил файл-ключ и пароль, получил деньги. me7 умеет хранить ключ двумя половинами: украденные файл и пароль только показывают кошелёк, а каждый перевод нужно подтвердить на вашем iPhone.',
+      card: 'Украденные файл и пароль только показывают кошелёк. Перевод подтверждается на iPhone.',
+      sections: [
+        {
+          h: 'Как это работает',
+          p: [
+            'При создании кошелька вы выбираете, каким будет ключ: целым или из двух половин. Во втором случае одна половина лежит в вашем файле-ключе под паролем, а вторая хранится в сервисе me7. Ни одна половина сама по себе ничего не открывает.',
+            'Файл с паролем открывает кошелёк для просмотра: остатки, адреса, история. Чтобы перевести, кошелёк просит у сервиса вторую половину, и сервис отдаёт её только после того, как вы нажмёте «Подтвердить» на обороте карточки me7 в Apple Wallet на своём iPhone. Половина выдаётся на один этот перевод.',
+            'Пока кошелёк ждёт, он показывает код из четырёх цифр, и тот же код написан на карточке над словом «Подтвердить». Если коды разные, запрос не ваш.',
+          ],
+        },
+        {
+          h: 'Что сервис знает и чего не знает',
+          list: [
+            'Он хранит одну половину ключа. Половина не ключ: распорядиться вашими деньгами с ней сервис не может.',
+            'Он знает ваш основной адрес и остаток USDC на нём, чтобы показывать их на карточке, и время каждого запроса на подтверждение.',
+            'Сумму и получателя ему не сообщают: на карточке только код запроса и время.',
+            'Каждый запрос к сервису подписан вашим кошельком, поэтому попросить вашу половину не может никто другой.',
+          ],
+        },
+        {
+          h: 'Если что-то потеряно',
+          list: [
+            'Новый телефон или карточка удалена: карточка выпускается заново по шести словам карточки, которые вы записали под 24 словами. Прежняя перестаёт работать.',
+            'Потеряны и карточка, и её шесть слов, или сервис недоступен: кошелёк восстанавливается по 24 словам, как любой кошелёк me7.',
+            '24 слова остаются целым ключом. Храните их так же бережно, как раньше: тому, у кого они есть, не нужны ни файл, ни карточка.',
+          ],
+        },
+        {
+          h: 'Чем за это платят',
+          p: [
+            'Нужен iPhone с Apple Wallet, а вид ключа выбирается один раз, при создании кошелька. У каждого перевода появляется ещё один шаг. И при переводе вы зависите от того, что сервис me7 на месте; если его нет, 24 слова всё равно открывают всё.',
+          ],
+        },
+      ],
+      faq: [
+        { q: 'Может ли me7 перевести мои деньги своей половиной?', a: 'Нет. Половина ключа ничего не открывает. Вторая половина лежит в вашем файле-ключе под вашим паролем, и у сервиса её нет.' },
+        { q: 'Что получит вор с моим файлом и паролем?', a: 'Возможность посмотреть кошелёк: остатки и адреса. Чтобы перевести, ему понадобится ещё и ваш разблокированный iPhone с карточкой.' },
+        { q: 'Можно ли перевести существующий кошелёк на ключ из двух половин?', a: 'Нет. Выбор делается при создании кошелька. У существующего кошелька ключ остаётся целым.' },
+        { q: 'Работает ли карточка на Android?', a: 'Нет. Подтверждающая карточка живёт в Apple Wallet на iPhone.' },
+      ],
+    },
+  },
+  {
     id: 'open',
     en: {
       slug: 'open-source-wallet',

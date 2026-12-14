@@ -23,7 +23,7 @@ function section(s: Section): string {
 
 /** What the wallet does, in the order a newcomer asks about it: is it safe, who can see me, is it easy. */
 const GROUPS: readonly { key: 'protect' | 'private' | 'easy'; ids: readonly string[] }[] = [
-  { key: 'protect', ids: ['keyfile', 'vault', 'safesend', 'quarantine', 'aml', 'ledger', 'open'] },
+  { key: 'protect', ids: ['keyfile', 'splitkey', 'vault', 'safesend', 'quarantine', 'aml', 'ledger', 'open'] },
   { key: 'private', ids: ['privacy', 'stealth', 'cross'] },
   { key: 'easy', ids: ['gasless', 'tronless', 'ethless', 'bridge', 'request', 'walletcard', 'names', 'batch', 'cashout'] },
 ];

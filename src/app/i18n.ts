@@ -106,6 +106,7 @@ const ru = {
           'Перевод USDC в сети Base вы подписываете своим ключом, а газ за него оплачивает сервис me7: он проводит уже подписанный перевод в сети как есть. Изменить получателя или сумму он не может. ETH для таких переводов не нужен.',
           'Перевод USDT в сети Tron с адреса, на котором нет TRX, вы тоже подписываете своим ключом: платёж получателю и комиссию. Сервис me7 арендует энергию на ваш адрес, добавляет TRX, которые берёт сеть, и проводит оба подписанных перевода как есть. Изменить получателя или сумму он не может. TRX для таких переводов не нужны.',
           'Перед оплатой сети сервис сверяет адреса с санкционными списками, а для USDC ещё и с базой мошеннических адресов. Переводы на такие адреса и с них он не оплачивает.',
+          'Если при создании кошелька вы выбрали ключ из двух половин, одну половину ключа хранит сервис me7 и отдаёт её на один перевод после вашего подтверждения на карточке в Apple Wallet. Половина сама по себе ничего не открывает и не позволяет сервису распоряжаться деньгами. Сервис знает ваш основной адрес и время, когда вы просите подтверждение; сумму и получателя ему не сообщают. Если сервис недоступен, кошелёк восстанавливается по 24 словам.',
           'Карточка в Apple Wallet делается только по вашей просьбе. Для неё сервис me7 знает адреса, которые вы открыли, и следит за их остатком; уведомления идут через Apple. Удалите карточку, и сервис забудет адреса.',
         ],
       },
@@ -1110,6 +1111,12 @@ const ru = {
         usual: 'двенадцать слов на бумажке или пароль на чужом сервере.',
       },
       {
+        id: 'splitkey',
+        name: 'Ключ из двух половин',
+        text: 'Ключ можно хранить двумя половинами: одна в вашем файле под паролем, вторая в сервисе me7. Файл с паролем открывает кошелёк только для просмотра, а каждый перевод вы подтверждаете на карточке me7 в Apple Wallet на своём iPhone. Сервис хранит половину ключа и знает, когда вы просите подтверждение; половина сама по себе ничего не открывает.',
+        usual: 'украли файл и пароль, значит, украли деньги.',
+      },
+      {
         id: 'vault',
         name: 'Сейф: пароль, который создаёт кошелёк',
         text: 'Пароль сейфа не сверяется с образцом, как на сайтах. Он математически превращается в отдельный кошелёк, фразы которого нет нигде и не видите даже вы. Другой пароль открывает другой, пустой сейф: если вас заставляют, покажите его.',
@@ -1336,6 +1343,7 @@ const en: Dict = {
           "You sign a USDC transfer on Base with your own key, and me7's service pays the gas for it: it puts the already signed transfer through on the network as it is. It cannot change the recipient or the amount. No ETH is needed for such transfers.",
           "A USDT transfer on Tron from an address that holds no TRX you also sign with your own key: the payment to the recipient and the fee. me7's service rents energy onto your address, adds the TRX the network charges, and puts both signed transfers through as they are. It cannot change the recipient or the amount. No TRX is needed for such transfers.",
           'Before paying the network, the service checks the addresses against sanctions lists, and for USDC against a database of scam addresses as well. It does not pay for transfers to or from such addresses.',
+          'If you chose a key in two halves when the wallet was made, the me7 service keeps one half of the key and hands it over for one transfer after you confirm on the card in Apple Wallet. A half opens nothing by itself and does not let the service dispose of the money. The service knows your main address and the time you ask for a confirmation; it is not told the amount or the recipient. If the service is out of reach, the wallet is restored from the 24 words.',
           'A card in Apple Wallet is made only when you ask for one. For it me7’s service knows the addresses you opened and watches what they hold; notices go through Apple. Remove the card, and the service forgets the addresses.',
         ],
       },
@@ -2338,6 +2346,12 @@ const en: Dict = {
         name: 'The key inside a file',
         text: 'The account is a file and a password. The key can hide in your own photo, PDF or song: the file opens as usual and gives nothing away.',
         usual: "twelve words on a slip of paper, or a password on someone else's server.",
+      },
+      {
+        id: 'splitkey',
+        name: 'A key in two halves',
+        text: 'The key can be kept as two halves: one in your file under the password, the other with the me7 service. The file and the password open the wallet for looking only, and every transfer is confirmed on the me7 card in Apple Wallet on your iPhone. The service keeps half of the key and knows when you ask for a confirmation; a half opens nothing by itself.',
+        usual: 'whoever stole the file and the password stole the money.',
       },
       {
         id: 'vault',
