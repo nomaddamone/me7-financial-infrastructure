@@ -110,7 +110,13 @@ body {
   position: relative;
   display: grid;
   gap: 14px;
-  /* 'backwards': nothing stays applied afterwards, so glass elements inside can see the backdrop. */
+}
+/* The wipe is put on the glass elements themselves and on what holds none, never on what is around a glass
+   element: while a clip or a shift is on something around it, a glass element sees only what is inside that thing
+   and not the backdrop, so for the length of the wipe it would stand unblurred and then change at once. */
+.screen .panel:not(.panel .panel),
+.screen .foot,
+.screen > :not(.panel, .foot):not(:has(.panel, .foot)) {
   animation: screen-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 .screen::before {
