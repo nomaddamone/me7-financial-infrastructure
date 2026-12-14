@@ -1,7 +1,7 @@
 import encodeQR from 'qr';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addressCode } from '../core/payqr.ts';
-import { lookPass, makePass, passLink, PassError, removePass, type PassAsk } from '../net/pass.ts';
+import { lookPass, makePass, passLink, PassError, removePass, updatePass, type PassAsk } from '../net/pass.ts';
 import { loadRotation, onRotation } from './addresses.ts';
 import type { Dict, Lang } from './i18n.ts';
 import { useOwnName } from './ownname.ts';
@@ -88,6 +88,7 @@ export function PassCard({ t, wallet }: { t: Dict; wallet: Wallet }) {
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState('');
   const [asking, setAsking] = useState(false);
+  const [watchSaid, setWatchSaid] = useState('');
 
   const askFor = (addresses: readonly string[]): PassAsk => passAsk(wallet, addresses, name, lang);
   const say = (e: unknown) => setFault(e instanceof PassError && e.fault === 'limit' ? p.limit : p.down);
@@ -132,6 +133,26 @@ export function PassCard({ t, wallet }: { t: Dict; wallet: Wallet }) {
       location.assign(passLink(made.serial, made.ticket));
     } catch (e) {
       say(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** The card that is already made changes what it watches: the service is told, and the card stays the same card. */
+  async function watch(next: boolean) {
+    if (!kept || next === kept.all || busy) return;
+    setBusy(true);
+    setFault('');
+    setWatchSaid('');
+    try {
+      const addresses = next ? await passAddresses(wallet) : [wallet.evm.toLowerCase()];
+      await updatePass(kept.serial, kept.token, askFor(addresses));
+      const changed: KeptPass = { ...kept, all: next, addresses };
+      keepPass(wallet, changed);
+      setKept(changed);
+      setWatchSaid(t.split.watchSaved);
+    } catch (e) {
+      if (e instanceof PassError && e.fault === 'unknown') (keepPass(wallet, null), setKept(null), setPhones(null));
+      else say(e);
     } finally {
       setBusy(false);
     }
@@ -207,6 +228,23 @@ export function PassCard({ t, wallet }: { t: Dict; wallet: Wallet }) {
 
       {kept && (
         <>
+          <h3 class="title">{t.split.watchTitle}</h3>
+          <div class="seg seg--two" role="tablist">
+            <button class="seg-item" role="tab" aria-selected={!kept.all} disabled={busy} onClick={() => void watch(false)}>
+              {p.onlyMain}
+              <span class="seg-net">{p.onlyMainSub}</span>
+            </button>
+            <button class="seg-item" role="tab" aria-selected={kept.all} disabled={busy} onClick={() => void watch(true)}>
+              {p.all}
+              <span class="seg-net">{count === null ? p.allSub : p.allCount.replace('{n}', String(count))}</span>
+            </button>
+          </div>
+          <p class="note">{kept.all ? p.allNote : p.onlyMainNote}</p>
+          {watchSaid && (
+            <p class="note" role="status">
+              {watchSaid}
+            </p>
+          )}
           <p class="note">
             {(kept.all ? p.watchesAll : p.watchesMain).replace('{n}', String(kept.addresses.length))}
             {phones !== null && ` ${phones > 0 ? p.phones.replace('{n}', String(phones)) : p.notTaken}`}
