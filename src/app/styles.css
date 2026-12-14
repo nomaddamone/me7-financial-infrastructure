@@ -149,9 +149,9 @@ body {
   display: grid;
   gap: 12px;
   padding: 16px;
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
-  -webkit-backdrop-filter: blur(7px);
-  backdrop-filter: blur(7px);
+  background: color-mix(in srgb, var(--panel) 30%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   border: 1px solid var(--line);
   border-radius: 3px;
   margin: 0;
@@ -522,9 +522,9 @@ body {
   gap: 12px;
   font-size: 12px;
   padding: 14px 16px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  -webkit-backdrop-filter: blur(7px);
-  backdrop-filter: blur(7px);
+  background: color-mix(in srgb, var(--bg) 30%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   border: 1px dashed var(--line);
   border-radius: 3px;
 }
