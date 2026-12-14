@@ -82,7 +82,7 @@ import { errorText, FileDrop, useProgress, Working, type Picked } from './auth.t
 import { BalanceChart } from './chart.tsx';
 import { Scramble, Spinner } from './fx.tsx';
 import type { Dict } from './i18n.ts';
-import { CoinIcon, EarIcon, GlassLight, LiveIcon, ScanIcon } from './icons.tsx';
+import { CoinIcon, EarIcon, LiveIcon, ScanIcon } from './icons.tsx';
 import { Peer } from './peer.tsx';
 import { Swap, SWAPPABLE } from './swap.tsx';
 import { loadHistory, paidAddresses, portfolioSeries, rememberPaid, seenAddresses, type History, type HistoryPoint } from './portfolio.ts';
@@ -3222,7 +3222,6 @@ export function Home({ t, wallet, onExit }: { t: Dict; wallet: Wallet; onExit: (
   ];
   return (
     <>
-      <GlassLight />
       <nav class="tabs" role="tablist">
         {tabs.map((item) => (
           // A tab is its mark alone; its name is said to a screen reader and shown when the pointer rests on it.

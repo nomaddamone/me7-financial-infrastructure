@@ -2,11 +2,17 @@
 
 .tabs {
   display: flex;
+  /* The row is drawn up towards the header, and a tab has as much room under its mark as there is over it. */
+  margin-top: -8px;
   border-bottom: 1px solid var(--line);
+}
+/* Inside the wallet the line under the header is a glint: bright in the middle, gone towards the edges. */
+body:has(.tabs) .top {
+  border-image: linear-gradient(90deg, transparent 15%, rgb(244 244 244 / 0.7) 50%, transparent 85%) 1;
 }
 .tab {
   flex: 1;
-  padding: 14px 4px 12px;
+  padding: 5px 4px 17px;
   white-space: nowrap;
   font: inherit;
   color: var(--dim);
@@ -889,23 +895,12 @@
   flex: none;
   overflow: visible;
 }
-/* A tab's mark is of glass: a thick line the light crosses slantwise, with a bright rim along its upper side.
-   The open tab's mark is the bright one, the rest are dimmed. */
+/* A tab's mark is a plain line in the tab's own colour: dim, and bright on the open tab. */
 .tab .live {
   width: 34px;
   height: 34px;
   margin: 0 auto;
-  stroke: url(#glass-slant);
-  stroke-width: 2.2;
-  filter: drop-shadow(0 -0.6px 0 rgb(255 255 255 / 0.55));
-  opacity: 0.6;
-  transition: opacity 0.15s;
-}
-.tab:hover .live {
-  opacity: 0.85;
-}
-.tab[aria-selected='true'] .live {
-  opacity: 1;
+  stroke-width: 1.6;
 }
 .btn.btn--mark {
   display: flex;

@@ -148,22 +148,6 @@ const LIVE: Record<string, ComponentChildren> = {
 
 export type LiveName = 'pocket' | 'vault' | 'peer' | 'card' | 'send' | 'receive' | 'swap' | 'contacts';
 
-/**
- * The light the tabs' marks are drawn with: it crosses a mark slantwise, bright at one corner, so that the line
- * looks like glass. Drawn once on the page that has the tabs; home.css names it as the marks' stroke.
- */
-export const GlassLight = () => (
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <linearGradient id="glass-slant" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="20" y2="20">
-        <stop offset="0" stop-color="#fff" stop-opacity="0.95" />
-        <stop offset="0.55" stop-color="#fff" stop-opacity="0.3" />
-        <stop offset="1" stop-color="#fff" stop-opacity="0.6" />
-      </linearGradient>
-    </defs>
-  </svg>
-);
-
 export function LiveIcon({ name }: { name: LiveName }) {
   return (
     <svg class={`live live--${name}`} viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
