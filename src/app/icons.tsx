@@ -120,11 +120,14 @@ const LIVE: Record<string, ComponentChildren> = {
       <path class="mv2" d="M11.5 15.6h-4a2 2 0 0 1-2-2v-2M3.6 13.4l1.9-1.9 1.9 1.9" />
     </>
   ),
+  // The key card: a card with a key lying on it, so that it is not taken for a bank card.
   card: (
     <>
-      <rect x="3" y="5.5" width="16" height="11" rx="1.5" />
-      <path d="M3 9.5h16" />
-      <path class="mv" d="M6 13.4h3.4" />
+      <rect x="2.5" y="5" width="17" height="12" rx="1.5" />
+      <g class="mv">
+        <circle cx="7.8" cy="11" r="2.1" />
+        <path d="M9.9 11h6.3M14 11v2.2" />
+      </g>
     </>
   ),
   send: <path class="mv" d="M6 16L16 6M8.6 6H16v7.4" />,
@@ -144,6 +147,22 @@ const LIVE: Record<string, ComponentChildren> = {
 };
 
 export type LiveName = 'pocket' | 'vault' | 'peer' | 'card' | 'send' | 'receive' | 'swap' | 'contacts';
+
+/**
+ * The light the tabs' marks are drawn with: it crosses a mark slantwise, bright at one corner, so that the line
+ * looks like glass. Drawn once on the page that has the tabs; home.css names it as the marks' stroke.
+ */
+export const GlassLight = () => (
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="glass-slant" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="20" y2="20">
+        <stop offset="0" stop-color="#fff" stop-opacity="0.95" />
+        <stop offset="0.55" stop-color="#fff" stop-opacity="0.3" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0.6" />
+      </linearGradient>
+    </defs>
+  </svg>
+);
 
 export function LiveIcon({ name }: { name: LiveName }) {
   return (
