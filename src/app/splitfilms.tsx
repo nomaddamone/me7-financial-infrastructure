@@ -46,7 +46,7 @@ export function KindChooser({ words, kind, onKind }: { words: KindWords; kind: K
     <div class="kind-blocks" role="tablist">
       {kinds.map((k) => (
         <button type="button" key={k} class="kind-block" role="tab" aria-selected={kind === k} onClick={() => (setPlayed(k), onKind(k))}>
-          <KeyFilm kind={k} playing={played === k} className="kind-film" />
+          <KeyFilm kind={k} playing={played === k} stage={0.58} className="kind-film" />
           <span class="kind-words">
             <b>{k === 'whole' ? words.whole : words.split}</b>
             <span>{k === 'whole' ? words.wholeSub : words.splitSub}</span>

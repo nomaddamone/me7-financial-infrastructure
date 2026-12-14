@@ -13,7 +13,7 @@ import { useEffect, useRef } from 'preact/hooks';
 // The field every film is laid out on, as in showcase.tsx.
 const W = 240;
 const H = 150;
-const COUNT = 1500;
+const COUNT = 2400;
 /** A round of the film, in seconds. */
 const ROUND = 8;
 
@@ -24,8 +24,8 @@ interface Piece {
   /** How far a particle may stand off the line: the bow is drawn thicker than the shaft. */
   wide: number;
 }
-const BOW: Piece = { len: 2 * Math.PI * 22, at: (s) => [-45 + 22 * Math.cos(s / 22), 22 * Math.sin(s / 22)], wide: 4 };
-const line = (x1: number, y1: number, x2: number, y2: number, wide = 2.6): Piece => {
+const BOW: Piece = { len: 2 * Math.PI * 22, at: (s) => [-45 + 22 * Math.cos(s / 22), 22 * Math.sin(s / 22)], wide: 3 };
+const line = (x1: number, y1: number, x2: number, y2: number, wide = 2): Piece => {
   const len = Math.hypot(x2 - x1, y2 - y1);
   return { len, at: (s) => [x1 + ((x2 - x1) * s) / len, y1 + ((y2 - y1) * s) / len], wide };
 };
@@ -54,7 +54,10 @@ const enum Role {
   Dust,
 }
 
-export function KeyFilm({ kind, playing, className }: { kind: 'whole' | 'split'; playing: boolean; className?: string }) {
+/**
+ * `stage` is the part of the canvas's width, from its left edge, that the key stands in; the dust fills the whole canvas.
+ */
+export function KeyFilm({ kind, playing, stage = 1, className }: { kind: 'whole' | 'split'; playing: boolean; stage?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // When the film was started, by the page's clock; null while it rests.
   const started = useRef<number | null>(null);
@@ -69,19 +72,30 @@ export function KeyFilm({ kind, playing, className }: { kind: 'whole' | 'split';
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let w = 0;
     let h = 0;
+    // How the field lies on the canvas, and the screen's own points: a particle is drawn on whole points of the
+    // screen, so that it is a sharp square and not a smear between them.
+    let ratio = 1;
+    let scale = 1;
+    let left = 0;
+    let top = 0;
+    let dot = 1.25;
     const size = () => {
-      const ratio = Math.min(2, devicePixelRatio || 1);
+      ratio = Math.min(3, devicePixelRatio || 1);
       w = canvas.clientWidth;
       h = canvas.clientHeight;
       canvas.width = Math.round(w * ratio);
       canvas.height = Math.round(h * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      scale = Math.min((w * stage) / W, h / H) * 0.98;
+      left = (w * stage - W * scale) / 2;
+      top = (h - H * scale) / 2;
+      dot = Math.max(1, Math.round(1.25 * ratio)) / ratio;
     };
     size();
 
     // Every particle: its role, its place along its half's outline, how far it stands off the line, and a spot of its own in the dust.
-    const keyCount = Math.round(COUNT * 0.66);
-    const cardCount = kind === 'split' ? Math.round(COUNT * 0.1) : 0;
+    const keyCount = Math.round(COUNT * 0.6);
+    const cardCount = kind === 'split' ? Math.round(COUNT * 0.07) : 0;
     const role = new Uint8Array(COUNT);
     const along = new Float32Array(COUNT);
     const off = new Float32Array(COUNT * 2);
@@ -95,22 +109,27 @@ export function KeyFilm({ kind, playing, className }: { kind: 'whole' | 'split';
       const angle = Math.random() * Math.PI * 2;
       off[i * 2] = r * Math.cos(angle);
       off[i * 2 + 1] = r * Math.sin(angle);
-      dust[i * 2] = Math.random() * W;
-      dust[i * 2 + 1] = Math.random() * H;
+      // A spot anywhere on the canvas, as parts of its width and height.
+      dust[i * 2] = Math.random();
+      dust[i * 2 + 1] = Math.random();
     }
     // x, y, vx, vy of each particle on the screen; they start as dust.
     const p = new Float32Array(COUNT * 4);
-    const place = (x: number, y: number): [number, number] => {
-      const scale = Math.min(w / W, h / H) * 0.98;
-      return [(w - W * scale) / 2 + x * scale, (h - H * scale) / 2 + y * scale];
-    };
-    for (let i = 0; i < COUNT; i++) [p[i * 4], p[i * 4 + 1]] = place(dust[i * 2] ?? 0, dust[i * 2 + 1] ?? 0);
+    const place = (x: number, y: number): [number, number] => [left + x * scale, top + y * scale];
+    for (let i = 0; i < COUNT; i++) (p[i * 4] = (dust[i * 2] ?? 0) * w), (p[i * 4 + 1] = (dust[i * 2 + 1] ?? 0) * h);
 
     /** Where particle i belongs at the moment t (seconds into the round), on the field. */
     const out: [number, number] = [0, 0];
+    const home: [number, number] = [0, 0];
+    /** How much of the particle is to be seen: the card's particles come up and go out where they stand. */
+    let shown = 1;
     const aim = (i: number, t: number, clock: number) => {
-      const dx = (dust[i * 2] ?? 0) + 5 * Math.sin(clock * 0.31 + i);
-      const dy = (dust[i * 2 + 1] ?? 0) + 4 * Math.cos(clock * 0.27 + i * 1.7);
+      // The particle's own spot in the dust, said in the field's units like everything else here.
+      const dx = ((dust[i * 2] ?? 0) * w - left) / scale + 5 * Math.sin(clock * 0.31 + i);
+      const dy = ((dust[i * 2 + 1] ?? 0) * h - top) / scale + 4 * Math.cos(clock * 0.27 + i * 1.7);
+      home[0] = dx;
+      home[1] = dy;
+      shown = 1;
       const r = role[i];
       // How far apart the halves stand (1: apart, 0: one key), whether the key is turning in the lock, and how much of it is dust.
       const apart = kind === 'split' ? 1 - smooth(3.0, 3.9, t) + smooth(5.9, 6.8, t) : 0;
@@ -128,8 +147,10 @@ export function KeyFilm({ kind, playing, className }: { kind: 'whole' | 'split';
         } else {
           [cx, cy] = [-10 + ((u - 0.82) / 0.18) * 20, 4];
         }
-        out[0] = dx + (120 + cx + (off[i * 2] ?? 0) * 1.2 - dx) * on;
-        out[1] = dy + (124 + cy + (off[i * 2 + 1] ?? 0) * 1.2 - dy) * on;
+        // It does not fly in from the dust or back into it: it stays where the card is, and only shows or does not.
+        out[0] = 120 + cx + (off[i * 2] ?? 0) * 1.2;
+        out[1] = 124 + cy + (off[i * 2 + 1] ?? 0) * 1.2;
+        shown = on;
         return;
       }
       // A particle of the key: its place on its half's outline.
@@ -190,13 +211,14 @@ export function KeyFilm({ kind, playing, className }: { kind: 'whole' | 'split';
           const vy = ((p[o + 3] ?? 0) + (ty - y) * (fresh ? 0.02 : 0.08)) * 0.8;
           p[o + 2] = vx;
           p[o + 3] = vy;
-          p[o] = x + vx + (Math.random() - 0.5) * 0.3;
-          p[o + 1] = y + vy + (Math.random() - 0.5) * 0.3;
+          p[o] = x + vx;
+          p[o + 1] = y + vy;
         }
         // Whatever is dust at the moment is faint; whatever stands in the picture is bright.
-        const idle = Math.abs(out[0] - (dust[i * 2] ?? 0)) < 6 && Math.abs(out[1] - (dust[i * 2 + 1] ?? 0)) < 6;
-        ctx.globalAlpha = idle ? 0.14 + (i % 5) * 0.04 : 0.5 + (i % 7) * 0.075;
-        ctx.fillRect(p[o] ?? 0, p[o + 1] ?? 0, 1.5, 1.5);
+        const idle = Math.abs(out[0] - home[0]) < 6 && Math.abs(out[1] - home[1]) < 6;
+        if (shown < 0.02) continue;
+        ctx.globalAlpha = (idle ? 0.16 + (i % 5) * 0.05 : 0.62 + (i % 7) * 0.06) * shown;
+        ctx.fillRect(Math.round((p[o] ?? 0) * ratio) / ratio, Math.round((p[o + 1] ?? 0) * ratio) / ratio, dot, dot);
       }
       frame = requestAnimationFrame(step);
     };
