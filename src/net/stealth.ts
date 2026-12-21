@@ -11,6 +11,16 @@ import { evmRpc } from './send.ts';
 /** How many blocks are asked for at once: the public nodes refuse longer stretches. */
 const SPAN = 45_000;
 const MIN_SPAN = 2_000;
+/** After this many stretches read in a row, a longer one is tried again: a refusal may have been a passing one. */
+const GROW_AFTER = 8;
+/** How many times the shortest stretch is asked for before the search gives up for now. */
+const TRIES = 5;
+
+/**
+ * The waits between tries, in one place so that tests need not sit through them. Free nodes
+ * count requests: a long history is hundreds of them, and a refusal is most often "not so fast".
+ */
+export const pace = { pause: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)) };
 
 export interface StealthFind {
   address: string;
@@ -35,8 +45,10 @@ interface Log {
 
 /**
  * Read the notes of blocks `from`..`to` (both included) and return the payments that are this
- * account's. Stretches are shortened when a node will not take them; if no node answers, this
- * throws and the caller keeps its place, so nothing is ever skipped.
+ * account's. A refused stretch is asked for once more after a wait, then shortened; after a run
+ * of answers it is lengthened again. If no node answers even for the shortest, this throws, and
+ * nothing is skipped: `onStretch` has told the caller how far the reading got and what it found
+ * there, so the next search goes on from that place instead of from the beginning.
  */
 export async function scanStealth(
   rpc: readonly string[],
@@ -44,10 +56,14 @@ export async function scanStealth(
   from: number,
   to: number,
   onProgress?: (done: number, total: number) => void,
+  onStretch?: (readTo: number, found: StealthFind[]) => void,
 ): Promise<StealthFind[]> {
   const found: StealthFind[] = [];
   let span = SPAN;
   let at = from;
+  // Refusals in a row, and answers in a row.
+  let refused = 0;
+  let answered = 0;
   while (at <= to) {
     const end = Math.min(to, at + span - 1);
     let logs: unknown;
@@ -55,10 +71,24 @@ export async function scanStealth(
       logs = await evmRpc(rpc, 'eth_getLogs', [{ address: STEALTH_ANNOUNCER, topics: [ANNOUNCEMENT_TOPIC], fromBlock: `0x${at.toString(16)}`, toBlock: `0x${end.toString(16)}` }]);
       if (!Array.isArray(logs)) throw new Error('Malformed response');
     } catch (e) {
-      if (span <= MIN_SPAN) throw e;
-      span = Math.max(MIN_SPAN, Math.floor(span / 4));
+      refused++;
+      answered = 0;
+      if (span <= MIN_SPAN) {
+        if (refused >= TRIES) throw e;
+      } else if (refused % 2 === 0) {
+        // The same stretch was refused twice: it is the length the nodes will not take.
+        span = Math.max(MIN_SPAN, Math.floor(span / 4));
+        if (span > MIN_SPAN) refused = 0;
+      }
+      await pace.pause(Math.min(8_000, 600 * 2 ** Math.min(refused, 4)));
       continue;
     }
+    refused = 0;
+    if (++answered >= GROW_AFTER && span < SPAN) {
+      span = Math.min(SPAN, span * 2);
+      answered = 0;
+    }
+    const before = found.length;
     for (const log of logs as Log[]) {
       if (!Array.isArray(log.topics) || typeof log.data !== 'string') continue;
       const note = readAnnouncement(log.topics as string[], log.data);
@@ -69,6 +99,7 @@ export async function scanStealth(
       found.push({ address: mine.address, ephemeralPubKey: hexOf(note.ephemeralPubKey), block: typeof log.blockNumber === 'string' ? Number(BigInt(log.blockNumber)) : end });
     }
     at = end + 1;
+    onStretch?.(end, found.slice(before));
     onProgress?.(at - from, to - from + 1);
   }
   return found;

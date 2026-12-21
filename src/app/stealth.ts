@@ -8,6 +8,8 @@ import { holdsKey, ownsKey, stealthLook, type Wallet } from './wallet.ts';
  * The wallet's stealth payments: which addresses were found to be its own, and how far along
  * the chain it has looked. Kept in this browser, like the contacts: the list ties addresses to
  * this account, so it is nobody else's to see. Losing it loses nothing: the chain is read again.
+ * That reading is long (the whole time since stealth codes exist, hundreds of requests), so the
+ * place is kept after every stretch: a search that was cut short goes on, it does not start over.
  *
  * A stealth address takes its place among the wallet's USDC addresses under a number of its
  * own (STEALTH_INDEX and up), so the two kinds are never confused.
@@ -58,33 +60,68 @@ export function stealthFinds(wallet: Wallet): StealthFind[] {
 }
 
 const last = new Map<string, { at: number; run: Promise<StealthFind[]> }>();
+/** The searches still going on, and how far each has got: one wallet is never searched for twice at once. */
+const running = new Map<string, { run: Promise<StealthFind[]>; done: number; total: number }>();
+
+/**
+ * How far a long search has got, or null when none is going on. While it is, the list of finds
+ * is not yet whole: money that came by the stealth code may be still to be found.
+ */
+export function stealthSearch(wallet: Wallet): { done: number; total: number } | null {
+  const now = running.get(storeKey(wallet));
+  return now ? { done: now.done, total: now.total } : null;
+}
 
 /**
  * Read the notes left since the last look and add this wallet's to the list. A wallet opened
  * without its seed (a Ledger session) has no stealth keys and finds nothing. If the nodes do
- * not answer, the list stays as it was and the place is kept, so no block is ever skipped.
+ * not answer, what was read so far is kept with its place, so no block is ever skipped and
+ * none is read twice.
  */
 export function syncStealth(wallet: Wallet, onProgress?: (done: number, total: number) => void): Promise<StealthFind[]> {
   const base = NET.base;
   if (!base || !hasSeed(wallet)) return Promise.resolve([]);
   const key = storeKey(wallet);
+  const going = running.get(key);
+  if (going) return going.run;
   const hit = last.get(key);
   if (hit && Date.now() - hit.at < EVERY_MS) return hit.run;
+  const state = { run: Promise.resolve<StealthFind[]>([]), done: 0, total: 0 };
   const run = (async () => {
     const head = await fetchHeadBlock(base.rpc);
-    const store = read(wallet) ?? { scannedTo: (NET.mode === 'mainnet' ? BIRTH.mainnet : Math.max(BIRTH.testnet, head - TESTNET_REACH)) - 1, finds: [] };
+    let store = read(wallet) ?? { scannedTo: (NET.mode === 'mainnet' ? BIRTH.mainnet : Math.max(BIRTH.testnet, head - TESTNET_REACH)) - 1, finds: [] };
     if (head <= store.scannedTo) return store.finds;
     const keys = stealthLook(wallet);
-    const found = await scanStealth(base.rpc, keys, store.scannedTo + 1, head, onProgress);
     const known = new Set(store.finds.map((f) => f.address.toLowerCase()));
-    // The same address announced twice is one address: it is listed once.
-    const fresh = found.filter((f) => !known.has(f.address.toLowerCase()) && known.add(f.address.toLowerCase()));
-    const next = { scannedTo: head, finds: [...store.finds, ...fresh] };
-    write(wallet, next);
-    return next.finds;
+    await scanStealth(
+      base.rpc,
+      keys,
+      store.scannedTo + 1,
+      head,
+      (done, total) => {
+        state.done = done;
+        state.total = total;
+        onProgress?.(done, total);
+      },
+      (readTo, found) => {
+        // The same address announced twice is one address: it is listed once.
+        const fresh = found.filter((f) => !known.has(f.address.toLowerCase()) && known.add(f.address.toLowerCase()));
+        store = { scannedTo: readTo, finds: [...store.finds, ...fresh] };
+        write(wallet, store);
+      },
+    );
+    return store.finds;
   })();
+  state.run = run;
+  running.set(key, state);
   last.set(key, { at: Date.now(), run });
-  run.catch(() => last.delete(key));
+  run.then(
+    () => running.delete(key),
+    () => {
+      running.delete(key);
+      last.delete(key);
+    },
+  );
   return run;
 }
 

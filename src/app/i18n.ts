@@ -536,6 +536,7 @@ const ru = {
     open: 'открыть кошелёк me7',
   },
   stealth: {
+    searching: 'Ищем платежи, пришедшие по стелс-коду: прочитано {done}%. В этом браузере кошелёк открыт впервые или его данные были очищены, поэтому история читается заново. Пока поиск идёт, баланс USDC может быть неполным; деньги на месте.',
     modes: 'способ получения',
     rotationSub: 'адрес меняется',
     stealthSub: 'внутри me7',
@@ -1773,6 +1774,7 @@ const en: Dict = {
     open: 'open the me7 wallet',
   },
   stealth: {
+    searching: 'Looking for payments that came by the stealth code: {done}% read. This browser sees the wallet for the first time, or its data was cleared, so the history is read anew. Until the search ends the USDC balance may be incomplete; the money is where it was.',
     modes: 'way of receiving',
     rotationSub: 'address changes',
     stealthSub: 'inside me7',

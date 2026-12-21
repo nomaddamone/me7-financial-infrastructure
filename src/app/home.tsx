@@ -87,7 +87,7 @@ import { Peer } from './peer.tsx';
 import { Swap, SWAPPABLE } from './swap.tsx';
 import { loadHistory, paidAddresses, portfolioSeries, rememberPaid, seenAddresses, type History, type HistoryPoint } from './portfolio.ts';
 import { lookalikeOf } from '../core/lookalike.ts';
-import { STEALTH_INDEX } from './stealth.ts';
+import { STEALTH_INDEX, stealthSearch } from './stealth.ts';
 import { cleanNote, PAY_MAX, PAY_MIN, payAskHash } from '../core/payrequest.ts';
 import { freshEthAddress, freshTronAddress } from './crossing.ts';
 import { ASKED_MOST, askedIndices, dropAsked, loadAsked, saveAsked, type Asked } from './requests.ts';
@@ -2427,6 +2427,18 @@ function Pocket({
   fresh?: boolean;
 }) {
   const [view, setView] = useState<'main' | 'send' | 'receive' | 'swap' | 'contacts' | 'multi' | 'cross' | 'aml'>('main');
+  // A long search for stealth payments (a browser new to this wallet, or one that was cleared): how much of it is done, in percent.
+  const [searching, setSearching] = useState<number | null>(null);
+  useEffect(() => {
+    const look = () => {
+      const now = stealthSearch(wallet);
+      // A look at the last minutes of the chain is over at once and is not worth a word.
+      setSearching(now && now.total > 300_000 ? Math.floor((now.done / now.total) * 100) : null);
+    };
+    look();
+    const id = setInterval(look, 1_000);
+    return () => clearInterval(id);
+  }, [wallet]);
   // The address check is paid for from USDC on Base through me7's service, so it needs both, and the main wallet.
   const canAml = !vault && NET.mode === 'mainnet' && !!NET.base && ownsKey(wallet);
   // The address the check opens with, when it is opened from the send screen.
@@ -2825,6 +2837,7 @@ function Pocket({
 
       <section class="panel">
         <h2 class="label">{t.assets}</h2>
+        {searching !== null && <p class="note">{t.stealth.searching.replace('{done}', String(searching))}</p>}
         <ul class="rows">
           {visible.map((g) => {
             const single = g.items.length === 1 ? (g.items[0] as AssetDef) : null;

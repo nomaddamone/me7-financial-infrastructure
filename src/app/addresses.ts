@@ -29,6 +29,8 @@ export interface Rotation {
 
 /** How many unused addresses in a row end the search. A new one is only handed out once the last was paid to, so gaps stay small. */
 const GAP = 20;
+/** How long the list of addresses waits for the search for stealth payments before going on with those already known. */
+const STEALTH_WAIT_MS = 4_000;
 const PARENT = "m/44'/60'/0'/0";
 
 const derived = new Map<string, string[]>();
@@ -87,7 +89,15 @@ async function scan(wallet: Wallet): Promise<Rotation> {
   // Money that came by the stealth code sits on addresses of its own. They join the list after the
   // rotating ones, so nothing above mistakes them for the seed's path. If the chain cannot be read
   // for new ones just now, those already known are still counted.
-  const finds = await syncStealth(wallet).catch(() => stealthFinds(wallet));
+  // A search of the whole chain (a browser that has never seen this wallet, or one that was cleared)
+  // takes minutes: the rest of the money is not kept waiting for it. What it has found so far is
+  // counted now, and the next look counts what it has found since.
+  const search = syncStealth(wallet);
+  search.catch(() => undefined);
+  const finds = await Promise.race([search, new Promise<null>((resolve) => setTimeout(() => resolve(null), STEALTH_WAIT_MS))]).then(
+    (found) => found ?? stealthFinds(wallet),
+    () => stealthFinds(wallet),
+  );
   if (finds.length > 0) {
     holdings = [...holdings, ...(await scanHoldings(base.rpc, base.usdc, finds.map((f, i) => ({ index: STEALTH_INDEX + i, address: f.address }))))];
   }
