@@ -12,12 +12,26 @@ async function ask(url: string, init?: RequestInit): Promise<unknown> {
 }
 
 /**
+ * The crossing service's own refusal to serve a direction at all (for a time it may take nothing into
+ * one network, whatever the coin and the sum). It is told apart from a service that does not answer,
+ * because the user can do something about it: pay the ordinary way, or wait.
+ */
+export class CrossPairOff extends Error {
+  constructor() {
+    super('cross-pair-off');
+    this.name = 'CrossPairOff';
+  }
+}
+
+/**
  * Ask the crossing service about an order. `dry` only asks the price; otherwise the service makes
  * an address to pay to. Throws when the service does not answer, or answers something other than
- * this very order at a sane price.
+ * this very order at a sane price; and CrossPairOff when it says it does not serve this direction now.
  */
 export async function fetchCrossQuote(api: string, order: CrossOrder, dry: boolean, limits: CrossLimits): Promise<CrossQuote> {
   const answer = await ask(`${api}/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(crossQuoteRequest(order, dry)) });
+  const said = answer as { quote?: unknown; message?: unknown } | null;
+  if (!said?.quote && typeof said?.message === 'string' && /pair is not available/i.test(said.message)) throw new CrossPairOff();
   return readCrossQuote(answer, order, dry, limits);
 }
 

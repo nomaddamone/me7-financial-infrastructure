@@ -5,7 +5,7 @@ import { isValidTronAddress, parseUnits } from '../core/index.ts';
 import { addressCode, type PayRequest } from '../core/payqr.ts';
 import { planFromPockets, pocketTotals, type Pocket } from '../core/rotation.ts';
 import { formatUnits } from '../net/balances.ts';
-import { fetchCrossQuote, fetchCrossState, tellCrossDeposit } from '../net/cross.ts';
+import { CrossPairOff, fetchCrossQuote, fetchCrossState, tellCrossDeposit } from '../net/cross.ts';
 import { CROSS, ETH_GASLESS, NET } from '../net/endpoints.ts';
 import { fetchEthGasTerms, fetchRelayPricing, fetchTronQuote } from '../net/relay.ts';
 import { fetchTrc20Frozen } from '../net/tron.ts';
@@ -169,6 +169,9 @@ export function CrossPay({
     };
   }, []);
 
+  // What is said when the crossing service takes nothing into this network just now.
+  const pairOff = x.pairOff.replace('{net}', rail.net === 'tron' ? 'Tron' : 'Ethereum');
+
   /** Work out the USDC side of the payment: which addresses pay `usdcIn` to `deposit`. Throws the text to show. */
   const planUsdc = async (deposit: string, usdcIn: bigint, mix: boolean) => {
     const [rotation, pricing] = await Promise.all([loadRotation(wallet, true), fetchRelayPricing()]);
@@ -213,6 +216,12 @@ export function CrossPay({
     } catch (err) {
       const text = err instanceof Error ? err.message : '';
       setMixOk(text === 'needs-mix' ? mixKey : '');
+      // The crossing service has closed the whole direction: said in its own words, not as a service that is silent.
+      if (err instanceof CrossPairOff) {
+        setError(pairOff);
+        setStep('form');
+        return;
+      }
       // Texts made above are shown as they are; anything else is the service or the nodes not answering.
       setError(text === 'needs-mix' ? t.pockets.mixStop : [t.guard.frozenTo, t.gasless.unavailable, t.gasless.tooMany].includes(text) || text.startsWith(x.noFunds.split('{')[0] ?? '\0') || text.startsWith(t.pockets.short.split('{')[0] ?? '\0') ? text : x.unavailable);
       setStep('form');
@@ -234,7 +243,10 @@ export function CrossPay({
     try {
       // Now the order is placed for real: the service names the address to pay to.
       const order = { ...reviewed.order, deadline: Date.now() + CROSS.lifetime };
-      const quote = await fetchCrossQuote(CROSS.api, order, false, CROSS).catch(() => null);
+      const quote = await fetchCrossQuote(CROSS.api, order, false, CROSS).catch((err: unknown) => {
+        if (err instanceof CrossPairOff) throw new Error(pairOff);
+        return null;
+      });
       if (!quote?.depositAddress) throw new Error(x.unavailable);
       // The price is the one that was shown, give or take a third of a percent; a dearer one is shown again first.
       if (quote.amountIn > reviewed.usdcIn + reviewed.usdcIn / 300n) {
