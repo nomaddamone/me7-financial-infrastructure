@@ -1161,7 +1161,10 @@ function Send({
               ? t.dust
               : code === 'bad-input'
                 ? t.badAmount
-                : because(t.nodesDown),
+                : // A clock set wrong is the device's own trouble, and its owner can mend it: said in plain words.
+                  err instanceof Error && /disagree about the time/.test(err.message)
+                  ? t.clockOff
+                  : because(t.nodesDown),
       );
       setStep('form');
     }
