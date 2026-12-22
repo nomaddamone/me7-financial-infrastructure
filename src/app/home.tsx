@@ -696,11 +696,26 @@ type ProblemCode = 'noFunds' | 'noGas' | 'noRelay' | 'noTron' | 'tooMany' | 'fro
 /** A problem the user can fix, shown as a message on the form. */
 class Problem extends Error {
   readonly code: ProblemCode;
-  constructor(code: ProblemCode) {
+  /** What lay behind it, in the words of whoever refused: shown beside the text, so a failure can be told from another. */
+  readonly why: string;
+  constructor(code: ProblemCode, why = '') {
     super(code);
     this.code = code;
+    this.why = why;
   }
 }
+
+/** The cause of a failure in a few plain characters, for showing after the wallet's own words. Empty when there is none to show. */
+export const causeOf = (err: unknown): string => {
+  // When every node failed, what each one said is the cause: the host's name and its reason.
+  const nodes = (e: Error): string | null => {
+    const failures = (e as { failures?: unknown }).failures;
+    if (!Array.isArray(failures)) return null;
+    return (failures as { endpoint?: unknown; reason?: unknown }[]).map((f) => `${String(f.endpoint).replace(/^https?:\/\//, '').split('/')[0]}: ${String(f.reason)}`).join('; ');
+  };
+  const raw = err instanceof Problem ? err.why : err instanceof RelayError ? `me7: ${err.code}` : err instanceof Error ? (nodes(err) ?? err.message) : '';
+  return raw.replace(/[^\x20-\x7e]/g, ' ').trim().slice(0, 160);
+};
 
 interface PreparedBase {
   asset: AssetDef;
@@ -809,7 +824,7 @@ async function prepareTronless(wallet: Wallet, asset: AssetDef, recipient: strin
   } catch (err) {
     if (err instanceof Problem) throw err;
     // The service could not be asked or would not take it: said as such, not as a lack of TRX the sender can do nothing about.
-    throw new Problem(err instanceof RelayError && err.code === 'no-funds' ? 'noFunds' : 'noTron');
+    throw new Problem(err instanceof RelayError && err.code === 'no-funds' ? 'noFunds' : 'noTron', causeOf(err));
   }
 }
 
@@ -1110,6 +1125,9 @@ function Send({
       const code = err instanceof BitcoinSendError || err instanceof Problem ? err.code : '';
       // The first press only says what joining the pockets means; the same payment pressed again goes ahead.
       setMixOk(code === 'needsMix' ? mixKey : '');
+      // Where the wallet can only say that something did not answer, the cause it was given is shown too.
+      const cause = causeOf(err);
+      const because = (text: string) => (cause ? `${text} ${t.cause.replace('{why}', cause)}` : text);
       setError(
         code === 'needsMix'
           ? t.pockets.mixStop
@@ -1130,7 +1148,7 @@ function Send({
             : code === 'noRelay'
               ? t.gasless.unavailable
               : code === 'noTron'
-                ? t.tronless.unavailable
+                ? because(t.tronless.unavailable)
               : code === 'noEth'
                 ? t.ethless.unavailable
               : code === 'ethSmall'
@@ -1143,7 +1161,7 @@ function Send({
               ? t.dust
               : code === 'bad-input'
                 ? t.badAmount
-                : t.nodesDown,
+                : because(t.nodesDown),
       );
       setStep('form');
     }
